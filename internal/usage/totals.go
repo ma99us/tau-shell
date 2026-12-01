@@ -217,7 +217,7 @@ func (ledger *Ledger) Summary(now time.Time, startDay int, prices PriceTable) (S
 	}
 	for _, row := range rows {
 		totals := row.totals(prices)
-		if !strings.HasPrefix(row.sessionID, deletedPrefix) {
+		if !strings.HasPrefix(row.sessionID, deletedPrefix) && !strings.HasPrefix(row.sessionID, resetPrefix) {
 			session := summary.Sessions[row.sessionID]
 			session.add(totals)
 			summary.Sessions[row.sessionID] = session

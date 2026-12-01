@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEscape } from "./useEscape";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useAppearance } from "./theme/appearance";
@@ -67,6 +68,8 @@ function notifyTerminalReady(id: string, terminal: Terminal) {
   terminalReadyWaiters.delete(id);
   waiters.forEach((resolve) => resolve(terminal));
 }
+
+const terminalLiveState = new Map<string, { running: boolean; notify: (message: string) => void }>();
 
 const isEmptyClipboardError = (error: unknown) => /operation completed successfully/i.test(error instanceof Error ? error.message : String(error));
 
@@ -224,11 +227,50 @@ function GitChip({ session, git, onChange, onError, onNotice }: { session: Sessi
   </>;
 }
 
-function UsageChips({ usage }: { usage: SessionUsage }) {
+function UsageChips({ usage, session, onReset, onError }: { usage: SessionUsage; session: Session; onReset: () => void; onError: (error: unknown) => void }) {
   const title = usageTooltip(usage);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEscape(() => setConfirming(false), confirming);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const closeOutside = (event: Event) => {
+      if (!(event.target instanceof Node && menuRef.current?.contains(event.target))) close();
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") close(); };
+    window.addEventListener("mousedown", closeOutside, true);
+    window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("blur", close);
+    window.addEventListener("resize", close);
+    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    return () => {
+      window.removeEventListener("mousedown", closeOutside, true);
+      window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [menu]);
+  const openMenu = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    setMenu({ x: event.clientX, y: event.clientY });
+  };
+  const reset = () => {
+    setConfirming(false);
+    app().ResetSessionUsage(session.id).then(onReset, onError);
+  };
   return <>
-    <Sep /><span className="toolbar-usage" title={title}>{formatTokens(usage.total.tokens)}</span>
-    {(usage.total.usd > 0 || usage.total.unpriced) && <><Sep /><span className="toolbar-usage" title={title}>{formatUSD(usage.total)}</span></>}
+    <Sep /><span className="toolbar-usage" title={title} onContextMenu={openMenu}>{formatTokens(usage.total.tokens)}</span>
+    {(usage.total.usd > 0 || usage.total.unpriced) && <><Sep /><span className="toolbar-usage" title={title} onContextMenu={openMenu}>{formatUSD(usage.total)}</span></>}
+    {menu && <div className="context-menu" role="menu" ref={menuRef} style={{ left: Math.min(menu.x, window.innerWidth - 216), top: Math.min(menu.y, window.innerHeight - 60) }}>
+      <button role="menuitem" className="context-menu-item" onClick={() => { setMenu(null); setConfirming(true); }}>Reset totals...</button>
+    </div>}
+    {confirming && <div className="modal-backdrop"><div className="modal confirm-modal">
+      <div className="modal-heading"><div><p className="eyebrow">USAGE</p><h2>Reset totals?</h2></div></div>
+      <p className="muted">This sets the tokens and cost shown for <strong>{session.name}</strong> back to zero. Counting starts again from now. The earlier usage stays in the monthly totals on Home, and a reset cannot be undone.</p>
+      <div className="modal-actions"><button className="secondary-button" autoFocus onClick={() => setConfirming(false)}>Cancel</button><button className="primary-button" onClick={reset}>Reset totals</button></div>
+    </div></div>}
   </>;
 }
 
@@ -249,6 +291,8 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
   const container = useRef<HTMLDivElement>(null);
   const runningRef = useRef(session?.runningHere ?? false);
   runningRef.current = session?.runningHere ?? false;
+  // The terminal outlives this component, so its key handler reads the latest state from here.
+  if (session) terminalLiveState.set(session.id, { running: session.runningHere, notify: (message) => onNotice?.(message) });
   const [git, setGit] = useState<GitStatus | null>(null);
   const [model, setModel] = useState("");
   const [usage, setUsage] = useState<SessionUsage | null>(null);
@@ -344,7 +388,10 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
       terminal.onTitleChange((title) => terminalTitles.set(session.id, title));
       terminal.onData((data) => { lastInputAt.set(session.id, Date.now()); void app().WriteTerminal(session.id, data).catch((err) => onError(err)); });
       terminal.onBinary((data) => { void app().WriteTerminalBinary(session.id, btoa(data)).catch((err) => onError(err)); });
-      terminal.attachCustomKeyEventHandler((event) => handleClipboardKey(event, terminal!, onError, () => queueTypedPrompt(session, (message) => onNotice?.(message), runningRef.current)));
+      terminal.attachCustomKeyEventHandler((event) => handleClipboardKey(event, terminal!, onError, () => {
+        const live = terminalLiveState.get(session.id);
+        return queueTypedPrompt(session, (message) => live?.notify(message), live?.running ?? false);
+      }));
       // Harnesses with their own mouse selection (Copilot CLI) copy through OSC 52.
       terminal.parser.registerOscHandler(52, (payload) => {
         const text = parseOsc52(payload);
@@ -423,12 +470,12 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
       <Sep /><span className="toolbar-path-group"><span className="toolbar-path">{session.workingDir}</span><button className="text-button icon-button path-reveal" title="Open the project folder in File Explorer" aria-label="Open the project folder in File Explorer" onClick={() => app().RevealProjectRoot(session.id).catch(onError)}><Icon name="reveal" size={16} /></button><IdeButton session={session} onError={onError} onNotice={onNotice} /></span>
       {git?.branch && <><Sep /><GitChip session={session} git={git} onChange={setGit} onError={onError} onNotice={onNotice} /></>}
       {model && <><Sep /><span className={`toolbar-model ${isExpensiveModel(model) ? "expensive" : ""}`} title={isExpensiveModel(model) ? "Expensive model (last recorded by the harness)" : "Model last recorded by the harness"}><Icon name="model" size={14} />{model}</span></>}
-      {hasUsage(usage?.total) && <UsageChips usage={usage!} />}
+      {hasUsage(usage?.total) && <UsageChips usage={usage!} session={session} onReset={() => setUsage(null)} onError={onError} />}
       <span className={`terminal-status ${!session.runningHere && session.status === "failed" ? "status-warn-text" : ""}`}>{session.runningHere ? "" : statusLabel(session.status) || "Not started"}</span>
       {!session.runningHere && (session.hasResumeId && session.resumeNote ? <button className="secondary-button terminal-action" disabled={busy} title={session.resumeNote} onClick={() => onLaunch(session, "fresh")}>Start fresh</button> : <button className="primary-button terminal-action" disabled={busy} onClick={() => onLaunch(session, session.hasResumeId ? "restore" : "start")}>{session.hasResumeId ? "Resume" : "Start"}</button>)}
     </div>
-    {toasts}
     <div className="terminal-body">
+      <div className="toast-overlay">{toasts}</div>
       <div className="terminal-container" ref={container} />
       <div className="side-rail">
         <button className="text-button terminal-action icon-button" aria-pressed={filesOpen} title="Files: browse the project files (read-only)" aria-label="Files: browse the project files (read-only)" onClick={() => setDrawer(filesOpen ? null : "files")}><Icon name="files" /></button>

@@ -103,6 +103,7 @@ type desktopSessionManager interface {
 	HarnessModel(context.Context, string) (string, error)
 	HarnessActivity(context.Context, string) (string, error)
 	SessionUsage(context.Context, string) (usage.SessionUsage, error)
+	ResetSessionUsage(context.Context, string) error
 	UsageSummary(context.Context) (usage.Summary, error)
 	StartPriceUpdates(context.Context)
 	Start(context.Context, string, bool, int, int) (sessionhost.Snapshot, error)

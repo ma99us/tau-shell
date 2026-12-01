@@ -20,6 +20,7 @@ import (
 )
 
 const deletedPrefix = "deleted:"
+const resetPrefix = "reset:"
 
 // Ledger is the durable usage record in state.db. Every harness log file is
 // read once, incrementally: the byte offset reached is saved with the totals so
@@ -253,6 +254,28 @@ func (ledger *Ledger) commit(path, sessionID string, tool session.Harness, harne
 			offset = excluded.offset, carry = excluded.carry
 	`, path, sessionID, harnessID, offset, carry); err != nil {
 		return fmt.Errorf("save usage: %w", err)
+	}
+	return tx.Commit()
+}
+
+// Reset zeroes one live session's totals without losing history: its rows are
+// re-labelled so they still count toward the monthly totals, and the saved log
+// offsets stay, so nothing already read is counted again.
+func (ledger *Ledger) Reset(sessionID string, now time.Time) error {
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	tx, err := ledger.db.Begin()
+	if err != nil {
+		return fmt.Errorf("reset usage of %q: %w", sessionID, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`UPDATE usage_ledger SET session_id = ? WHERE session_id = ?`,
+		resetPrefix+sessionID+":"+strconv.FormatInt(now.UnixNano(), 10), sessionID); err != nil {
+		return fmt.Errorf("reset usage of %q: %w", sessionID, err)
+	}
+	// A carried message would otherwise be subtracted from the zeroed totals.
+	if _, err := tx.Exec(`UPDATE usage_files SET carry = '' WHERE session_id = ?`, sessionID); err != nil {
+		return fmt.Errorf("reset usage of %q: %w", sessionID, err)
 	}
 	return tx.Commit()
 }

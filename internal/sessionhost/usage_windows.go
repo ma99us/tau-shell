@@ -103,6 +103,20 @@ func (manager *Manager) ingestSession(ctx context.Context, id string, force bool
 	}
 }
 
+// ResetSessionUsage zeroes the session's token and cost totals. Earlier usage
+// still counts toward the monthly totals on Home.
+func (manager *Manager) ResetSessionUsage(ctx context.Context, id string) error {
+	if manager.ledger == nil {
+		return errors.New("usage tracking is unavailable")
+	}
+	if _, err := session.FindConfig(manager.configDirectory, id); err != nil {
+		return err
+	}
+	// Count everything logged so far into the old totals before they are set aside.
+	manager.ingestSession(ctx, id, true)
+	return manager.ledger.Reset(id, time.Now())
+}
+
 // SessionUsage returns the session's all-time token and cost totals.
 func (manager *Manager) SessionUsage(ctx context.Context, id string) (usage.SessionUsage, error) {
 	if manager.ledger == nil {

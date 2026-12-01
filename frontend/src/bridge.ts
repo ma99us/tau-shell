@@ -382,6 +382,7 @@ type WailsApp = {
   GitPathAction(sessionId: string, rel: string, action: "stage" | "unstage" | "untrack" | "ignore"): Promise<string>;
   GetSessionModel(sessionId: string): Promise<string>;
   GetSessionUsage(sessionId: string): Promise<SessionUsage>;
+  ResetSessionUsage(sessionId: string): Promise<void>;
   GetUsageSummary(): Promise<UsageSummary>;
   TakeSessionsClosedWithApp(): Promise<string[] | null>;
   GetCopilotQuota(refresh: boolean): Promise<CopilotQuota | null>;

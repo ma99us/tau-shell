@@ -215,6 +215,11 @@ func (application *App) GetSessionUsage(sessionID string) (usage.SessionUsage, e
 	return application.manager.SessionUsage(context.Background(), sessionID)
 }
 
+// ResetSessionUsage zeroes the session's token and cost totals; monthly totals keep the earlier usage.
+func (application *App) ResetSessionUsage(sessionID string) error {
+	return application.manager.ResetSessionUsage(context.Background(), sessionID)
+}
+
 // GetUsageSummary returns per-session totals plus monthly totals.
 func (application *App) GetUsageSummary() (usage.Summary, error) {
 	return application.manager.UsageSummary(context.Background())

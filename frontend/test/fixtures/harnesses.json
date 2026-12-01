@@ -74,7 +74,7 @@
     },
     "builtin": true,
     "path": "builtin/claude-code.yaml",
-    "hash": "a9b08fa4bee1e929b133017d2a2f4fc1759ec3f103b5d9c293d31cd30a7de3e9"
+    "hash": "70b0dd05dbb98b8b2e57f01c80c199e85c90151adbac0fa480d2b0dd1321da39"
   },
   {
     "id": "codex",

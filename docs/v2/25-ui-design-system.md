@@ -170,8 +170,9 @@ never for body text or inside buttons.
   feedback stay with their own panels. Do not add a floating Home result banner.
 - **Toasts:** `toasts.ts`/`toast.tsx` (`useToasts`, `ToastStack`) are the one
   toast flow. A toast has a scope: `APP_SCOPE` for TauShell-wide results, which show
-  above every tab, or a session id, which shows between that session's toolbar and
-  terminal and only while its tab is selected. Session failures (launch, stop,
+  above every tab, or a session id, which floats over the top of that session's
+  terminal (`.toast-overlay`, so the layout and side rail never move) and only
+  while its tab is selected. Session failures (launch, stop,
   terminal, Git sync, queue send) pass the session id to `showError`/`notify`. A
   scope keeps one toast per tone; info toasts may expire, errors stay until dismissed.
 - **Modals and palette:** centered over `--scrim`; eyebrow, then `h2`;

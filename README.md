@@ -55,7 +55,8 @@ TauShell -> ConPTY -> wsl.exe -> AI harness inside a WSL2 distro (experimental)
   model and monthly totals across harnesses, including deleted sessions.
   Copilot supplies recorded costs; Claude costs are list-price estimates with
   refreshable pricing. Unknown prices are marked unpriced rather than treated
-  as free. A Home quota chip also shows Copilot allowance where available.
+  as free. Right-click the session's tokens or cost to reset its totals;
+  monthly totals keep the earlier usage. A Home quota chip also shows Copilot allowance where available.
 - **A practical session toolbar.** Browse project files, preview text,
   Markdown and images, insert paths into prompts, and revisit past
   conversations. Harness-aware controls expose slash commands (add your own

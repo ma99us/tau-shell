@@ -29,7 +29,11 @@ exact Copilot USD) and `usage_files` (per log file: read offset and the last
 streamed Claude message). Totals are read incrementally from the harness's own
 logs (Claude transcripts including subagents; Copilot `events.jsonl`
 `session.usage_record`), on demand from the UI and before Start fresh/Delete.
-Per-session totals never reset; resumes, restarts and Start fresh keep adding.
+Per-session totals only reset when you ask: right-click the tokens or cost in the
+session toolbar and choose Reset totals. A reset renames the session's rows
+(`reset:<id>:<time>`) and keeps `usage_files` offsets, so earlier usage still
+counts in monthly totals and nothing already read is counted twice. Otherwise
+resumes, restarts and Start fresh keep adding.
 Deleting a session renames its rows (`deleted:<id>:<time>`) so it leaves the
 session list but still counts in monthly totals (reset on
 `usage.month_start_day`). Copilot USD is exact (`totalNanoAiu` / 1e11); Claude

@@ -46,6 +46,8 @@ func (manager *closeTestManager) SessionUsage(context.Context, string) (usage.Se
 	return usage.SessionUsage{}, nil
 }
 
+func (manager *closeTestManager) ResetSessionUsage(context.Context, string) error { return nil }
+
 func (manager *closeTestManager) UsageSummary(context.Context) (usage.Summary, error) {
 	return usage.Summary{}, nil
 }

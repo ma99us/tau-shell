@@ -271,6 +271,44 @@ func appendFile(t *testing.T, path, text string) {
 	}
 }
 
+func TestLedgerResetZeroesSessionButKeepsMonth(t *testing.T) {
+	directory := t.TempDir()
+	log := filepath.Join(directory, "claude.jsonl")
+	prices := BuiltinPrices()
+	now := time.Now()
+	stamp := now.UTC().Format(time.RFC3339)
+	appendFile(t, log, claudeLine("m1", "claude-opus-5-5", stamp, 100, 10, 0, 0, 0))
+	ledger := openTestLedger(t, filepath.Join(directory, "state.db"))
+	if err := ledger.IngestFile("s1", session.ClaudeCode, "h1", log); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.Reset("s1", now); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := ledger.SessionUsage("s1", prices)
+	if got.Total.Tokens != 0 {
+		t.Fatalf("totals after reset: %+v", got.Total)
+	}
+	// The already-read log is not counted again; only new usage is.
+	if err := ledger.IngestFile("s1", session.ClaudeCode, "h1", log); err != nil {
+		t.Fatal(err)
+	}
+	appendFile(t, log, claudeLine("m2", "claude-opus-5-5", stamp, 7, 0, 0, 0, 0))
+	if err := ledger.IngestFile("s1", session.ClaudeCode, "h1", log); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = ledger.SessionUsage("s1", prices); got.Total.Input != 7 {
+		t.Errorf("after new usage: %+v", got.Total)
+	}
+	summary, err := ledger.Summary(now, 1, prices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Month.Input != 107 || len(summary.Sessions) != 1 || summary.Sessions["s1"].Input != 7 {
+		t.Errorf("summary = %+v", summary)
+	}
+}
+
 func TestLedgerResumesWithoutDoubleCounting(t *testing.T) {
 	directory := t.TempDir()
 	dbPath := filepath.Join(directory, "state.db")

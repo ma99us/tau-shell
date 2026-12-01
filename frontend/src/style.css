@@ -1449,6 +1449,32 @@ h3 {
   flex: 1;
 }
 
+/* Session toasts float over the top of the terminal so the layout and side rail never move. */
+.toast-overlay {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  left: 0;
+  right: 41px;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.toast-overlay > * {
+  pointer-events: auto;
+  background-color: var(--bg-panel);
+  box-shadow: 0 2px 8px var(--shadow-soft);
+}
+
+.toast-overlay > .notice-banner {
+  background-image: linear-gradient(var(--accent-bg-1), var(--accent-bg-1));
+}
+
+.toast-overlay > .error-banner {
+  background-image: linear-gradient(var(--danger-bg-1), var(--danger-bg-1));
+}
+
 .side-rail {
   display: flex;
   width: 40px;
