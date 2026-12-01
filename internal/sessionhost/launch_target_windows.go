@@ -12,6 +12,7 @@ import (
 	"github.com/ma99us/tau-shell/internal/harness"
 	hostruntime "github.com/ma99us/tau-shell/internal/runtime"
 	"github.com/ma99us/tau-shell/internal/session"
+	"github.com/ma99us/tau-shell/internal/tools"
 )
 
 // launchTarget is where and how one launch runs, decided once per launch.
@@ -63,6 +64,13 @@ func resolveLaunchTarget(ctx context.Context, config session.Config, adapter har
 		return target, nil
 	}
 	executable, err := adapter.FindExecutable()
+	if err != nil {
+		// A harness installed (WinGet, npm or its own installer) after TauShell
+		// started is on the registry PATH but not in this process; pick it up.
+		if refreshErr := tools.RefreshProcessPath(); refreshErr == nil {
+			executable, err = adapter.FindExecutable()
+		}
+	}
 	if err != nil {
 		return launchTarget{}, err
 	}
