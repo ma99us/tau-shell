@@ -79,6 +79,7 @@
         "default",
         "sonnet",
         "opus",
+        "opusplan",
         "haiku"
       ],
       "interruptKeys": [
