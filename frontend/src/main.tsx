@@ -22,6 +22,7 @@ import { NotesDialog } from "./sessionNotesView";
 import { sessionColorStyle, SessionMenu, statusLabel, StateIcon } from "./sessionVisuals";
 import { Home, SkillsActions, toolUsable, Setup } from "./home";
 import { terminalInstances, lastInputAt, terminalTitles, echoWindowMs, fitInstances, waitForTerminal, sendToSession, controlSend, interruptSession, queueHooks, TerminalPane } from "./terminalPane";
+import { terminalStateNotice } from "./terminalState";
 import { ToastStack, useToasts } from "./toast";
 import { APP_SCOPE } from "./toasts";
 import { clearQueue, queuedTotal, restoreQueues, runQueues, setQueueForceSender, setQueueKicker, setQueuePersister, subscribeQueues } from "./promptQueue";
@@ -275,7 +276,8 @@ function App() {
           terminalTitles.delete(event.sessionId);
           setActivity((current) => { const { [event.sessionId]: _removed, ...rest } = current; return rest; });
         }
-        terminalInstances.get(event.sessionId)?.writeln(`\r\n[session ${statusLabel(event.session.status)}${event.session.lastError ? `: ${event.session.lastError}` : ""}]\r\n`);
+        const notice = terminalStateNotice(event.session);
+        if (notice) terminalInstances.get(event.sessionId)?.writeln(notice);
       } else if (event.kind === "output" && event.dataBase64) {
         if (Date.now() - (lastInputAt.get(event.sessionId) ?? 0) > echoWindowMs) outputAt.current.set(event.sessionId, Date.now());
         const encoded = atob(event.dataBase64);
