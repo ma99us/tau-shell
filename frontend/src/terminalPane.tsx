@@ -22,6 +22,7 @@ import { reportFrontendFailure, isStoppedSessionError } from "./errors";
 import { Sep, sessionColorStyle, statusLabel } from "./sessionVisuals";
 import { isExpensiveModel } from "./modelTier";
 import { clearPollFailure, shouldReportPollFailure } from "./polling";
+import { claudeModifiedEnterInput } from "./terminalKeys";
 
 export const terminalInstances = new Map<string, Terminal>();
 export const lastInputAt = new Map<string, number>();
@@ -76,7 +77,13 @@ const isEmptyClipboardError = (error: unknown) => /operation completed successfu
 // Windows Terminal convention: Ctrl+C copies only when text is selected (otherwise it is ^C
 // for the harness); Ctrl+V and Ctrl+Shift+C/V always paste/copy. Uses the native clipboard
 // because WebView2's navigator.clipboard needs a permission prompt.
-function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal, onError: (error: unknown) => void, onQueueDraft: () => boolean): boolean {
+function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal, tool: string, onError: (error: unknown) => void, onQueueDraft: () => boolean): boolean {
+  const claudeModifiedEnter = claudeModifiedEnterInput(event, tool);
+  if (claudeModifiedEnter !== null) {
+    event.preventDefault();
+    if (claudeModifiedEnter) terminal.input(claudeModifiedEnter, true);
+    return false;
+  }
   // Ctrl+Enter moves the typed prompt into the queue instead of sending it; with nothing typed it passes through.
   if (event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key === "Enter") {
     // xterm calls this for keydown, keypress and keyup; queue only once.
@@ -388,7 +395,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
       terminal.onTitleChange((title) => terminalTitles.set(session.id, title));
       terminal.onData((data) => { lastInputAt.set(session.id, Date.now()); void app().WriteTerminal(session.id, data).catch((err) => onError(err)); });
       terminal.onBinary((data) => { void app().WriteTerminalBinary(session.id, btoa(data)).catch((err) => onError(err)); });
-      terminal.attachCustomKeyEventHandler((event) => handleClipboardKey(event, terminal!, onError, () => {
+      terminal.attachCustomKeyEventHandler((event) => handleClipboardKey(event, terminal!, session.tool, onError, () => {
         const live = terminalLiveState.get(session.id);
         return queueTypedPrompt(session, (message) => live?.notify(message), live?.running ?? false);
       }));
