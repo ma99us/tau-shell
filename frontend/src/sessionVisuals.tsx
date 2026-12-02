@@ -101,9 +101,7 @@ export function Sep() {
   return <span className="toolbar-sep" aria-hidden="true">|</span>;
 }
 
-export function statusLabel(status: string): string {
-  return status === "failed" ? "interrupted" : status;
-}
+export { statusLabel } from "./terminalState";
 
 type ActivityKind = "working" | "input" | "quiet" | "stopped" | "failed";
 
