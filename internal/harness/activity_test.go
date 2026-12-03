@@ -14,6 +14,9 @@ func TestCopilotActivityFromLines(t *testing.T) {
 	line := func(kind, at string) string {
 		return `{"type":"` + kind + `","data":{},"timestamp":"` + at + `"}`
 	}
+	agent := func(kind, id, at string) string {
+		return `{"type":"` + kind + `","data":{},"agentId":"` + id + `","timestamp":"` + at + `"}`
+	}
 	now := time.Date(2026, 11, 3, 22, 0, 10, 0, time.UTC)
 	cases := []struct {
 		name  string
@@ -25,6 +28,9 @@ func TestCopilotActivityFromLines(t *testing.T) {
 		{"between turns", []string{line("assistant.turn_start", "2026-11-03T22:00:01Z"), line("assistant.turn_end", "2026-11-03T22:00:09.5Z")}, ActivityWorking},
 		{"finished", []string{line("assistant.turn_start", "2026-11-03T22:00:01Z"), line("assistant.turn_end", "2026-11-03T22:00:05Z")}, ActivityIdle},
 		{"ignores other events", []string{line("assistant.turn_end", "2026-11-03T22:00:05Z"), line("session.usage_record", "2026-11-03T22:00:09Z")}, ActivityIdle},
+		{"background agent running", []string{line("assistant.turn_end", "2026-11-03T22:00:01Z"), agent("subagent.started", "a1", "2026-11-03T22:00:02Z")}, ActivityWorking},
+		{"background agent done", []string{line("assistant.turn_end", "2026-11-03T22:00:01Z"), agent("subagent.started", "a1", "2026-11-03T22:00:02Z"), agent("subagent.completed", "a1", "2026-11-03T22:00:03Z")}, ActivityIdle},
+		{"agent before shutdown", []string{agent("subagent.started", "a1", "2026-11-03T22:00:02Z"), line("session.shutdown", "2026-11-03T22:00:03Z"), line("assistant.turn_end", "2026-11-03T22:00:04Z")}, ActivityIdle},
 	}
 	for _, test := range cases {
 		var lines [][]byte

@@ -18,6 +18,10 @@ const activityTailBytes = 128 << 10
 // multi-step reply ends one turn and starts the next within moments.
 const copilotTurnGap = 2 * time.Second
 
+// copilotAgentMaxAge bounds how long a sub-agent with no recorded completion
+// counts as running, so a crashed one cannot pin the session as working.
+const copilotAgentMaxAge = 2 * time.Hour
+
 // Activity values reported from a harness's own log.
 const (
 	ActivityWorking = "working"
@@ -107,8 +111,13 @@ func readActivityTail(path string) ([][]byte, bool) {
 // copilotActivityFromLines walks the lifecycle events: a user message, a turn
 // start or a tool call means work is under way; a turn end with nothing after
 // it for copilotTurnGap means the reply is finished.
+//
+// A sub-agent (including a background one) that has started and not yet
+// completed keeps the session working even though the parent turn has ended:
+// the parent's turn_end arrives right after it hands the work off.
 func copilotActivityFromLines(lines [][]byte, now time.Time) string {
 	state, lastEvent := "", time.Time{}
+	agents := map[string]time.Time{}
 	for _, line := range lines {
 		line = bytes.TrimSpace(line)
 		if !bytes.HasPrefix(line, []byte(`{"type":"`)) {
@@ -117,8 +126,22 @@ func copilotActivityFromLines(lines [][]byte, now time.Time) string {
 		var entry struct {
 			Type      string `json:"type"`
 			Timestamp string `json:"timestamp"`
+			AgentID   string `json:"agentId"`
 		}
 		if json.Unmarshal(line, &entry) != nil {
+			continue
+		}
+		switch entry.Type {
+		case "subagent.started":
+			if stamp, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil && entry.AgentID != "" {
+				agents[entry.AgentID] = stamp
+			}
+			continue
+		case "subagent.completed", "subagent.failed", "subagent.cancelled":
+			delete(agents, entry.AgentID)
+			continue
+		case "session.shutdown", "session.resume":
+			clear(agents)
 			continue
 		}
 		var next string
@@ -135,6 +158,11 @@ func copilotActivityFromLines(lines [][]byte, now time.Time) string {
 			continue
 		}
 		state, lastEvent = next, stamp
+	}
+	for _, started := range agents {
+		if now.Sub(started) < copilotAgentMaxAge {
+			return ActivityWorking
+		}
 	}
 	if state == ActivityIdle && now.Sub(lastEvent) < copilotTurnGap {
 		return ActivityWorking
