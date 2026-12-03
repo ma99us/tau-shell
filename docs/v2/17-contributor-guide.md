@@ -160,6 +160,27 @@ Go extension (Delve) is required.
 - In-app update contract: each release must keep the assets`TauShell-<version>-windows-x64.zip` (flat, `taushell.exe` at the root) and `SHA256SUMS.txt`.
   Re-releasing the same tag is not offered as an update (strict version compare).
 
+## Dependabot triage (2026-12-02)
+
+Assessment of the 13 PRs open on 2026-12-02. Not verified locally: the PR check
+results were stale (November, before the smoke-test fixes). The failures seen
+were environmental (smoke test without a WebView2 runtime, git cleanup), not
+caused by the bumps. Rebase or re-run CI before merging any of them.
+
+| PR | Bump | Risk | Decision |
+|---|---|---|---|
+| #15 | `golang.org/x/crypto` 0.53 to 0.59 | Low to medium | Merge first; likely security fixes, used by phone TLS and pairing. |
+| #12, #16 | `golang.org/x/sys`, `golang.org/x/term` patch/minor | Low | Optional; batch after a green CI run. |
+| #19 | `ProtonMail/go-crypto` 1.4.1 to 1.5.2 | Low | Optional; only used by `internal/tools/portable_install_windows.go`. |
+| #17 | `vite` 8.3.4 to 8.3.8 | Low | Optional patch bump. |
+| #18 | `modernc.org/sqlite` 1.60 to 1.63 | Medium | Not urgent; merge only after a full `go test ./...`. |
+| #9 | `typescript` 5.9 to 7.0.2 | High | Defer. Major jump to the native compiler; test `tsc`, build and tests deliberately. |
+| #1 | `azure/trusted-signing-action` 0.5 to 2.0.0 | High | Defer. The signing step may not run in normal CI, so a break would only show during a release. |
+| #8, #6, #5, #2, #3 | `setup-go`, `checkout`, `setup-python`, `upload-artifact`, `attest-build-provenance` | Low to medium | Optional; merge as one batch and verify with a test release. `upload-artifact` 7 and `attest-build-provenance` 4 change artifact behavior. Node 20 deprecation warnings make this eventually necessary. |
+
+Suggested order: #15, then the small patch bumps, then #18, then the workflow
+actions batch; hold #9 and #1 until they can be tested on purpose.
+
 ## Rules of thumb
 
 - Keep the core tool-independent; harness behavior lives in `internal/harness`.

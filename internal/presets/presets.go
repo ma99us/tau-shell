@@ -334,7 +334,7 @@ func GitFetch(ctx context.Context, dir string) bool {
 	env := []string{"GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never"}
 	// The Windows GIT_SSH_COMMAND says nothing about the distro's own setup.
 	if _, inWSL := wslDistro(ctx); !inWSL && os.Getenv("GIT_SSH_COMMAND") == "" {
-		env = append(env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes")
+		env = append(env, "GIT_SSH_COMMAND="+batchSSHCommand(ctx, dir))
 	}
 	command, err := gitCommand(ctx, dir, env, "--no-optional-locks", "fetch", "--quiet", "--no-tags", "--no-recurse-submodules")
 	if err != nil {
@@ -342,6 +342,20 @@ func GitFetch(ctx context.Context, dir string) bool {
 	}
 	hideWindow(command)
 	return command.Run() == nil
+}
+
+// batchSSHCommand returns the ssh command for a non-interactive fetch. It keeps
+// the user's core.sshCommand (for example Windows OpenSSH, which reaches the
+// Windows ssh-agent) because GIT_SSH_COMMAND would otherwise override it and
+// plain "ssh" may resolve to Git's bundled client without the agent.
+func batchSSHCommand(ctx context.Context, dir string) string {
+	base := "ssh"
+	if output, err := RunGit(ctx, dir, nil, "config", "--get", "core.sshCommand"); err == nil {
+		if configured := strings.TrimSpace(output); configured != "" {
+			base = configured
+		}
+	}
+	return base + " -o BatchMode=yes"
 }
 
 var (
