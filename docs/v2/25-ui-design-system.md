@@ -153,7 +153,10 @@ never for body text or inside buttons.
   update actions. Long names and paths ellipsize with full-text tooltips. The
   status dot is vertically centered on the left, opposite the config gear in
   a reserved right-hand column. Harness config gears keep their existing host
-  action. An "Update to X" button appears only when winget reports one.
+  action. An "Update to X" button appears only when an update is detected;
+  when X ships only with a different installer type it reads "Switch to
+  MSIX X" (with a Vendor page link), or "Get X from vendor" when TauShell
+  cannot switch to that type.
   Refresh in the Tools header refreshes both panels, with a spinner to its
   left; the button is disabled while refreshing and always re-enabled.
 - **Session top bar:** `tool | path | branch | model | tokens | ~$cost`,

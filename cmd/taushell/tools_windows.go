@@ -60,6 +60,11 @@ func (application *App) installer() tools.Installer {
 		Detect: func(ctx context.Context, spec tools.Spec) tools.Status {
 			return tools.Detect(ctx, tools.DefaultEnvironment(), spec)
 		},
+		InUse:            application.sessionsUsingTool,
+		ConfirmSwitch:    application.confirmSwitch,
+		QueryWinget:      tools.RunWingetHidden,
+		Classify:         tools.ClassifyInstalledPackage,
+		RunInstallerFile: tools.RunInstallerFile,
 	}
 }
 

@@ -22,6 +22,15 @@ func hideWindow(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 }
 
+var procAllocConsole = windows.NewLazySystemDLL("kernel32.dll").NewProc("AllocConsole")
+
+func allocConsole() error {
+	if result, _, err := procAllocConsole.Call(); result == 0 {
+		return err
+	}
+	return nil
+}
+
 // RunWingetHidden runs winget with no console window and returns its output.
 func RunWingetHidden(ctx context.Context, winget string, args []string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -29,6 +38,10 @@ func RunWingetHidden(ctx context.Context, winget string, args []string) (string,
 	command := exec.CommandContext(ctx, winget, args...)
 	hideWindow(command)
 	output, err := command.CombinedOutput()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		err = WingetExitError(exitErr.ExitCode())
+	}
 	return string(output), err
 }
 
@@ -50,7 +63,12 @@ func RunWingetInConsole(ctx context.Context, winget string, args []string) error
 	helperArgs := append([]string{wingetConsoleCommand, winget}, args...)
 	command := exec.CommandContext(ctx, executable, helperArgs...)
 	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_CONSOLE}
-	return command.Run()
+	err = command.Run()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return WingetExitError(exitErr.ExitCode())
+	}
+	return err
 }
 
 // RunWingetConsoleCommand prints the progress line before launching WinGet.
@@ -58,6 +76,11 @@ func RunWingetInConsole(ctx context.Context, winget string, args []string) error
 func RunWingetConsoleCommand(args []string) int {
 	if len(args) < 2 || !strings.EqualFold(filepath.Base(args[0]), "winget.exe") {
 		return 2
+	}
+	// The release build uses the GUI subsystem, for which CREATE_NEW_CONSOLE
+	// does not create a console; allocate one explicitly.
+	if err := allocConsole(); err != nil && !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return 1
 	}
 	output, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0)
 	if err != nil {
@@ -112,6 +135,12 @@ func RunWingetConsoleCommand(args []string) int {
 		return 1
 	}
 	if err := command.Wait(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() != 0 {
+			// Pass winget's own result code (an HRESULT) back to TauShell.
+			_, _ = fmt.Fprintf(output, "WinGet did not complete successfully: %v\n", WingetExitError(exitErr.ExitCode()))
+			return exitErr.ExitCode()
+		}
 		_, _ = fmt.Fprintf(output, "WinGet did not complete successfully: %v\n", err)
 		return 1
 	}

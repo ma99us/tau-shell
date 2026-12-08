@@ -155,6 +155,9 @@ type Install struct {
 	NpmPackage string `yaml:"npm_package,omitempty"`
 	// NpmFallback is installed with npm when the winget package fails.
 	NpmFallback string `yaml:"npm_fallback,omitempty"`
+	// InstallerType optionally prefers one winget installer type (msi, msix,
+	// exe, ...) for fresh installs; winget's choice is used when not offered.
+	InstallerType string `yaml:"installer_type,omitempty"`
 }
 
 type Brand struct {

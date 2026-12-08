@@ -160,11 +160,24 @@ export type ResolvedPreset = {
 };
 
 export type InstallResult = {
-  outcome: "installed" | "cancelled" | "winget-unavailable" | "npm-unavailable" | "prerequisite-required" | "failed";
+  outcome: "installed" | "cancelled" | "winget-unavailable" | "npm-unavailable" | "prerequisite-required" | "blocked" | "failed";
   message: string;
   vendorUrl?: string;
   prerequisiteId?: "node";
   status?: ToolStatus;
+  wingetCode?: number;
+};
+
+export type InstallerType = "msi" | "wix" | "msix" | "exe" | "burn" | "inno" | "nullsoft" | "portable" | "zip" | "";
+
+// ToolUpdate says how a known update can be applied: in place, by switching
+// to the installer type the new version ships with, or from the vendor.
+export type ToolUpdate = {
+  available: string;
+  kind: "update" | "switch" | "vendor";
+  from?: InstallerType;
+  to?: InstallerType;
+  reason?: string;
 };
 
 export type ShutdownProgress = {
@@ -338,8 +351,8 @@ type WailsApp = {
   RecordQueueSend(session: string, outcome: string): Promise<void>;
   OpenSettingsFile(): Promise<void>;
   OpenToolConfig(toolId: string): Promise<void>;
-  GetToolUpdates(): Promise<Record<string, string>>;
-  CheckToolUpdates(): Promise<Record<string, string>>;
+  GetToolUpdates(): Promise<Record<string, ToolUpdate>>;
+  CheckToolUpdates(): Promise<Record<string, ToolUpdate>>;
   UpdateTool(id: string): Promise<InstallResult>;
   GetGitBranch(sessionId: string): Promise<string>;
   GetGitStatus(sessionId: string): Promise<GitStatus | null>;

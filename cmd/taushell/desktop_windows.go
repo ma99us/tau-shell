@@ -75,7 +75,7 @@ type App struct {
 	allowShutdown          bool
 	installMu              sync.Mutex
 	updatesMu              sync.Mutex
-	toolUpdates            map[string]string
+	toolUpdates            map[string]tools.UpdateInfo
 	skills                 *skills.Library
 	skillsInitError        string
 	toolInstaller          *tools.Installer

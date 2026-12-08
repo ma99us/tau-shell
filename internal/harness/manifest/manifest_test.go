@@ -76,6 +76,20 @@ func TestDecodeRejectsInvalidUserManifests(t *testing.T) {
 	if _, err := Decode([]byte(validUser+"skills:\n  directory_option: --add-dir\n"), false); err != nil {
 		t.Fatalf("valid skill route rejected: %v", err)
 	}
+	withInstaller := func(lines string) []byte {
+		return []byte(strings.Replace(validUser, "  vendor_url: https://example.com/demo", "  vendor_url: https://example.com/demo\n"+lines, 1))
+	}
+	if _, err := Decode(withInstaller("  installer_type: msi"), false); err == nil || !strings.Contains(err.Error(), "built-in") {
+		t.Fatalf("user installer_type error = %v", err)
+	}
+	if _, err := Decode(withInstaller("  winget_id: A.B\n  installer_type: msi"), true); err != nil {
+		t.Fatalf("built-in installer_type rejected: %v", err)
+	}
+	for lines, want := range map[string]string{"  winget_id: A.B\n  installer_type: dmg": "installer_type", "  installer_type: msi": "requires winget_id"} {
+		if _, err := Decode(withInstaller(lines), true); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%q error = %v, want %q", lines, err, want)
+		}
+	}
 }
 
 func TestLoadUserManifests(t *testing.T) {

@@ -15,6 +15,7 @@ const (
 	InstallWingetUnavailable    InstallOutcome = "winget-unavailable"
 	InstallNpmUnavailable       InstallOutcome = "npm-unavailable"
 	InstallPrerequisiteRequired InstallOutcome = "prerequisite-required"
+	InstallBlocked              InstallOutcome = "blocked"
 	InstallFailed               InstallOutcome = "failed"
 )
 
@@ -24,6 +25,8 @@ type InstallResult struct {
 	VendorURL      string         `json:"vendorUrl,omitempty"`
 	PrerequisiteID ID             `json:"prerequisiteId,omitempty"`
 	Status         *Status        `json:"status,omitempty"`
+	// WingetCode is winget's result code when a winget step failed.
+	WingetCode uint32 `json:"wingetCode,omitempty"`
 }
 
 // Installer runs a user-confirmed winget installation and verifies the result
@@ -40,13 +43,43 @@ type Installer struct {
 	// RefreshPath picks up PATH entries added by the installer.
 	RefreshPath func() error
 	Detect      func(ctx context.Context, spec Spec) Status
+	// The fields below are used only by SwitchInstaller.
+	// InUse names running sessions that depend on the tool.
+	InUse            func(ctx context.Context, spec Spec) ([]string, error)
+	ConfirmSwitch    func(spec Spec, update UpdateInfo, installed InstalledPackage) (bool, error)
+	QueryWinget      WingetQuery
+	Classify         ClassifyFunc
+	RunInstallerFile func(ctx context.Context, installerType InstallerType, path string) error
 }
 
 // WingetArgs returns the discrete winget arguments for an exact package from
 // the declared source. No agreement-acceptance or silent flags are added, so
-// winget shows its own prompts in the visible installer console.
+// winget shows its own prompts in the visible installer console. A declared
+// preferred installer type is requested explicitly.
 func WingetArgs(spec Spec) []string {
-	return []string{"install", "--id", spec.Install.WingetID, "--exact", "--source", spec.Install.Source}
+	args := []string{"install", "--id", spec.Install.WingetID, "--exact", "--source", spec.Install.Source}
+	if spec.Install.InstallerType != InstallerUnknown {
+		args = append(args, "--installer-type", string(spec.Install.InstallerType))
+	}
+	return args
+}
+
+func wingetArgsWithoutPreference(spec Spec) []string {
+	spec.Install.InstallerType = InstallerUnknown
+	return WingetArgs(spec)
+}
+
+// runWingetInstall installs with the preferred installer type and, when winget
+// offers no installer of that type here, retries once with winget's choice.
+func (installer Installer) runWingetInstall(ctx context.Context, winget string, spec Spec) error {
+	err := installer.RunWinget(ctx, winget, WingetArgs(spec))
+	if code, ok := WingetErrorCode(err); !ok || code != WingetNoApplicableInstaller || spec.Install.InstallerType == InstallerUnknown {
+		return err
+	}
+	if retryErr := installer.RunWinget(ctx, winget, wingetArgsWithoutPreference(spec)); retryErr != nil {
+		return fmt.Errorf("%s installer: %w; winget default installer: %v", InstallerTypeLabel(spec.Install.InstallerType), err, retryErr)
+	}
+	return nil
 }
 
 func wingetProgressMessage(args []string) string {
@@ -160,7 +193,7 @@ func (installer Installer) Install(ctx context.Context, id ID) (InstallResult, e
 		}
 		runErr = installer.RunNpm(ctx, args)
 	} else {
-		runErr = installer.RunWinget(ctx, winget, args)
+		runErr = installer.runWingetInstall(ctx, winget, spec)
 	}
 	if runErr != nil && label == "winget" && spec.Install.NpmFallback != "" && installer.RunNpm != nil && installer.Detect != nil &&
 		!installer.Detect(ctx, spec).Usable() {

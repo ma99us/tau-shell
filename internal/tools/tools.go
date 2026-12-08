@@ -85,7 +85,10 @@ type InstallSource struct {
 	NpmFallback     string          `json:"npmFallback,omitempty"`
 	Source          string          `json:"source,omitempty"`
 	ManagedStrategy ManagedStrategy `json:"managedStrategy,omitempty"`
-	VendorURL       string          `json:"vendorUrl"`
+	// InstallerType optionally prefers one winget installer technology for
+	// fresh installs; winget's own choice is used when it is not offered.
+	InstallerType InstallerType `json:"installerType,omitempty"`
+	VendorURL     string        `json:"vendorUrl"`
 }
 
 type ManagedStrategy string
@@ -230,6 +233,7 @@ func harnessSpecs() []Spec {
 		case item.Install.WingetID != "":
 			spec.Install.WingetID, spec.Install.Source = item.Install.WingetID, "winget"
 			spec.Install.NpmFallback = item.Install.NpmFallback
+			spec.Install.InstallerType = InstallerType(item.Install.InstallerType)
 		case item.Install.NpmPackage != "":
 			spec.Install.NpmPackage, spec.Install.Source = item.Install.NpmPackage, "npm"
 		}

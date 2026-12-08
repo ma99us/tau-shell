@@ -240,6 +240,17 @@ func (installer Installer) Upgrade(ctx context.Context, id ID, available string)
 		_ = installer.RefreshPath()
 	}
 	status := installer.Detect(ctx, spec)
+	code := wingetCode(runErr)
+	if status.Usable() && ReleaseVersionIsNewer(available, status.Version) {
+		problem := "winget finished without installing it"
+		if runErr != nil {
+			problem = fmt.Sprintf("winget failed: %v", runErr)
+		}
+		if code == WingetUpdateTechnologyMismatch {
+			problem += ". TauShell can switch to the new installer type; refresh the tools list to see that option"
+		}
+		return InstallResult{Outcome: InstallFailed, Message: fmt.Sprintf("%s is still %s, not %s; %s.", spec.Name, status.Version, available, problem), VendorURL: spec.Install.VendorURL, Status: &status, WingetCode: code}, nil
+	}
 	if status.Usable() {
 		message := fmt.Sprintf("%s is now %s.", spec.Name, status.Version)
 		if runErr != nil {
@@ -251,7 +262,7 @@ func (installer Installer) Upgrade(ctx context.Context, id ID, available string)
 	if runErr != nil {
 		problem = fmt.Sprintf("winget failed: %v", runErr)
 	}
-	return InstallResult{Outcome: InstallFailed, Message: fmt.Sprintf("%s update problem: %s", spec.Name, problem), Status: &status}, nil
+	return InstallResult{Outcome: InstallFailed, Message: fmt.Sprintf("%s update problem: %s", spec.Name, problem), VendorURL: spec.Install.VendorURL, Status: &status, WingetCode: code}, nil
 }
 
 // Update routes a confirmed version update through the tool's declared
@@ -306,7 +317,7 @@ func (installer Installer) UpgradeManaged(ctx context.Context, spec Spec, availa
 		if refreshErr != nil {
 			problem += fmt.Sprintf("; PATH refresh failed: %v", refreshErr)
 		}
-		return InstallResult{Outcome: InstallFailed, Message: fmt.Sprintf("%s update was not verified: %s", spec.Name, problem), Status: &status}, nil
+		return InstallResult{Outcome: InstallFailed, Message: fmt.Sprintf("%s update was not verified: %s", spec.Name, problem), VendorURL: spec.Install.VendorURL, Status: &status}, nil
 	}
 	return verifiedInstallResult(spec, "managed installer", detail, runErr, refreshErr, status), nil
 }
@@ -367,9 +378,10 @@ func (installer Installer) UpgradeNpm(ctx context.Context, spec Spec, available 
 			problem += fmt.Sprintf("; PATH refresh failed: %v", refreshErr)
 		}
 		return InstallResult{
-			Outcome: InstallFailed,
-			Message: fmt.Sprintf("%s update was not verified: %s", spec.Name, problem),
-			Status:  &status,
+			Outcome:   InstallFailed,
+			Message:   fmt.Sprintf("%s update was not verified: %s", spec.Name, problem),
+			VendorURL: spec.Install.VendorURL,
+			Status:    &status,
 		}, nil
 	}
 	if !status.Usable() {

@@ -48,6 +48,9 @@ var (
 	versionPattern = regexp.MustCompile(`^\d+(\.\d+){0,2}$`)
 )
 
+// wingetInstallerTypes mirrors tools.ValidInstallerType.
+var wingetInstallerTypes = names("msi", "wix", "msix", "exe", "burn", "inno", "nullsoft", "portable", "zip")
+
 // Decode parses and validates one manifest. Unknown fields are errors. The
 // result is Builtin when builtin is true, which allows install package IDs.
 func Decode(data []byte, builtin bool) (*Manifest, error) {
@@ -254,8 +257,16 @@ func (item *Manifest) validateInstallAndBrand(fail func(string, string, ...any) 
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" {
 		return fail("install.vendor_url", "must be an https URL")
 	}
-	if !item.Builtin && (item.Install.WingetID != "" || item.Install.NpmPackage != "" || item.Install.NpmFallback != "") {
-		return fail("install", "winget_id, npm_package and npm_fallback are only for built-in harnesses; use vendor_url")
+	if !item.Builtin && (item.Install.WingetID != "" || item.Install.NpmPackage != "" || item.Install.NpmFallback != "" || item.Install.InstallerType != "") {
+		return fail("install", "winget_id, npm_package, npm_fallback and installer_type are only for built-in harnesses; use vendor_url")
+	}
+	if item.Install.InstallerType != "" {
+		if item.Install.WingetID == "" {
+			return fail("install.installer_type", "requires winget_id")
+		}
+		if !wingetInstallerTypes[item.Install.InstallerType] {
+			return fail("install.installer_type", "must be msi, wix, msix, exe, burn, inno, nullsoft, portable or zip")
+		}
 	}
 	if !brandMarks[item.Brand.Mark] {
 		return fail("brand.mark", "must be claude, copilot or monogram")

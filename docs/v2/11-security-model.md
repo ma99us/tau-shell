@@ -186,7 +186,46 @@ release SHA-256 digest are verified, new versioned copies are activated only
 after verification, and the previous managed version remains in its directory.
 Failed checks are logged and show no update action; an update is not reported as
 successful until TauShell re-detects the tool and verifies the requested
-version.
+version. A failed update shows winget's own result code in plain words and a
+link to the vendor page.
+
+### Installer-type changes
+
+winget cannot update a copy installed with one installer technology (for
+example MSI) to a version published only with another (for example MSIX); it
+fails with `0x8A15008E`. The update check therefore also identifies the
+installed technology, read-only: an executable under `WindowsApps` is MSIX, and
+otherwise the Apps & Features entry whose name winget correlates with the
+package tells MSI from EXE. It then asks `winget show --version <new>` which
+installer winget would pick and whether a compatible one exists. When only a
+different, supported type (MSIX, MSI, EXE) is offered, the row shows "Switch to
+<type> <version>"; other types (for example portable or ZIP) show "Get
+<version> from vendor". Unknown technology or a failed query falls back to the
+normal update, never to a switch.
+
+A switch is refused while a running local session uses the tool (any
+PowerShell session for PowerShell, a session of that harness otherwise) and
+names those sessions. After a native confirmation (default No) that lists the
+exact winget commands, TauShell:
+
+1. runs `winget download --installer-type <type> --version <new>` into a
+   temporary folder in the visible console, so winget verifies the published
+   hash;
+2. installs that file with the Windows component for its type
+   (`Add-AppxPackage` for MSIX with the path passed in an environment
+   variable, `msiexec /i` or the EXE itself with their own UI);
+3. removes the old copy with `winget uninstall --product-code <code> --exact`
+   only after winget lists the new version;
+4. refreshes PATH and reports success only when detection finds the new
+   version.
+
+If download or install fails, the old copy is untouched. If removal fails the
+switch still succeeds and says to remove the old copy from Settings > Apps.
+TauShell never elevates; an MSI or EXE installer shows its own administrator
+prompt. `winget install` cannot be used for this because winget turns an
+install of an already installed package into an update. Built-in harness
+manifests may set `install.installer_type` to prefer one type for fresh
+installs; winget's own choice is used once when that type is not offered.
 
 ## Price updates
 

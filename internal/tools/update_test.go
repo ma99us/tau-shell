@@ -133,6 +133,21 @@ func TestUpgradeCancelledDoesNotRunWinget(t *testing.T) {
 	}
 }
 
+func TestUpgradeFailsWhenVersionDidNotChange(t *testing.T) {
+	installer := Installer{
+		LookPath:      func(string) (string, error) { return "winget.exe", nil },
+		ConfirmUpdate: func(Spec, string, Status) (bool, error) { return true, nil },
+		RunWinget:     func(context.Context, string, []string) error { return errors.New("exit status 1") },
+		Detect: func(context.Context, Spec) Status {
+			return Status{Installed: true, ExecutablePath: `C:\pwsh.exe`, Version: "7.6.10", Support: SupportTested}
+		},
+	}
+	result, err := installer.Upgrade(context.Background(), PowerShell, "7.7.0.0")
+	if err != nil || result.Outcome != InstallFailed || !strings.Contains(result.Message, "still 7.6.10") || !strings.Contains(result.Message, "exit status 1") {
+		t.Fatalf("result %+v err %v", result, err)
+	}
+}
+
 func TestWingetProgressMessageNamesInstallAndUpdate(t *testing.T) {
 	powershell, _ := Lookup(PowerShell)
 	copilot, _ := Lookup(CopilotCLI)

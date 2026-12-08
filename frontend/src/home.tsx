@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useEscape } from "./useEscape";
-import { app, AppUpdate, CodexQuota, CopilotQuota, InstallResult, Session, SkillsView, SystemStatus, ToolStatus, WSLAction, WSLStatus } from "./bridge";
+import { app, AppUpdate, CodexQuota, CopilotQuota, InstallResult, Session, SkillsView, SystemStatus, ToolStatus, ToolUpdate, WSLAction, WSLStatus } from "./bridge";
 import { UsageSummary, hasUsage, monthTooltip, usageText } from "./usage";
 import { GearIcon, HarnessIcon, RuntimeIcon, ToolIcon } from "./harnessIcons";
 import { Icon, type IconName } from "./icons";
@@ -314,7 +314,7 @@ type ToolActions = {
   installing: string;
   notice: InstallResult | null;
   noticeToolId?: string;
-  updates: Record<string, string>;
+  updates: Record<string, ToolUpdate>;
   refreshing: boolean;
   onUpdate: (tool: ToolStatus) => void;
   onInstall: (tool: ToolStatus) => void;
@@ -326,6 +326,23 @@ type ToolActions = {
 export function toolUsable(tool: ToolStatus): boolean {
   return tool.installed && !tool.error && tool.support !== "below-minimum" &&
     (tool.capabilities ?? []).every((capability) => capability.available || capability.optional);
+}
+
+const installerTypeLabels: Record<string, string> = { msi: "MSI", wix: "MSI", msix: "MSIX", exe: "EXE", burn: "EXE", inno: "EXE", nullsoft: "EXE", portable: "portable", zip: "ZIP" };
+
+export function toolUpdateAction(tool: ToolStatus, update: ToolUpdate): { label: string; title: string } {
+  const to = update.to ? installerTypeLabels[update.to] ?? update.to : "";
+  const from = update.from ? installerTypeLabels[update.from] ?? update.from : "";
+  if (update.kind === "switch") {
+    return {
+      label: `Switch to ${to} ${update.available}`,
+      title: `${update.reason || `${tool.name} ${update.available} ships only as ${to}.`} TauShell installs the ${to} copy, then removes the ${from} copy, and asks first.`,
+    };
+  }
+  if (update.kind === "vendor") {
+    return { label: `Get ${update.available} from vendor`, title: update.reason || `${tool.name} ${update.available} cannot be installed by winget here; open the vendor page.` };
+  }
+  return { label: `Update to ${update.available}`, title: `Update ${tool.name} to ${update.available}; TauShell asks before changing anything` };
 }
 
 function toolNoticeFeedback(tools: ToolActions, panel: "tools" | "harnesses", fallback?: PanelFeedbackState): PanelFeedbackState | undefined {
@@ -434,7 +451,7 @@ function WSLRow({ actions }: { actions: ToolActions }) {
       {wsl.installed && wsl.distros.length === 0 && <span className="muted">No distribution found. Install one below, then open it once to create your Linux user.</span>}
       <div className="tool-actions">
         {!wsl.installed && <button className="secondary-button tool-action" disabled={actions.wslBusy} title="Run wsl --install --no-distro (asks first)" onClick={() => actions.onWSLChange("wsl")}>{actions.wslBusy ? "Working..." : "Install WSL"}</button>}
-        {wsl.installed && actions.updates.wsl && <button className="secondary-button tool-action" disabled={actions.wslBusy} title={`Run wsl --update to reach ${actions.updates.wsl} (asks first)`} onClick={() => actions.onWSLChange("update")}>{actions.wslBusy ? "Working..." : `Update to ${actions.updates.wsl}`}</button>}
+        {wsl.installed && actions.updates.wsl && <button className="secondary-button tool-action" disabled={actions.wslBusy} title={`Run wsl --update to reach ${actions.updates.wsl.available} (asks first)`} onClick={() => actions.onWSLChange("update")}>{actions.wslBusy ? "Working..." : `Update to ${actions.updates.wsl.available}`}</button>}
         {wsl.installed && online === null && <button className="secondary-button tool-action" disabled={actions.wslBusy} title="List the distributions Microsoft offers" onClick={loadOnline}>Install a distribution...</button>}
         {wsl.installed && online !== null && (online.length > 0 ? <>
           <select aria-label="Distribution to install" value={selected} onChange={(event) => setChoice(event.target.value)}>{online.map((name) => installed.has(name.toLowerCase())
@@ -467,6 +484,7 @@ function ToolRow({ tool, actions }: { tool: ToolStatus; actions: ToolActions }) 
   ].filter((path): path is string => !!path);
   const pathLabel = executablePaths.join(" | ");
   const availableUpdate = actions.updates[tool.id];
+  const updateAction = availableUpdate ? toolUpdateAction(tool, availableUpdate) : undefined;
   const needsManagedInstall = !!tool.install.managedStrategy && !usable && !availableUpdate;
   const needsInstall = !tool.installed || needsManagedInstall;
   const warning = [...new Set([supportNote, tool.error, ...supportWarnings,
@@ -479,11 +497,11 @@ function ToolRow({ tool, actions }: { tool: ToolStatus; actions: ToolActions }) 
       {pathLabel && <code className="tool-path" title={executablePaths.join("\n")}>{pathLabel}</code>}
       {warning && <span className="tool-warning tool-support-note">{warning}</span>}
       {(needsInstall || availableUpdate) && <div className="tool-actions">
-    {tool.installed && availableUpdate && <button className="secondary-button tool-action" disabled={installing || actions.installing !== ""} title={`Update ${tool.name} to ${availableUpdate}; TauShell asks before changing anything`} onClick={() => actions.onUpdate(tool)}>{installing ? "Updating..." : `Update to ${availableUpdate}`}</button>}
+    {tool.installed && availableUpdate && updateAction && <button className="secondary-button tool-action" disabled={installing || actions.installing !== ""} title={updateAction.title} onClick={() => availableUpdate.kind === "vendor" ? actions.onOpenSetup(tool) : actions.onUpdate(tool)}>{installing ? "Updating..." : updateAction.label}</button>}
     {needsInstall && <button className="secondary-button tool-action" disabled={installing || actions.installing !== ""} title={installHint(tool, actions.status)} onClick={() => actions.onInstall(tool)}>
       {installing ? "Installing..." : canAutoInstall(tool, actions.status) ? "Install" : "Setup instructions"}
     </button>}
-    {needsInstall && <button className="text-button" onClick={() => actions.onOpenSetup(tool)}>Vendor page</button>}
+    {(needsInstall || availableUpdate?.kind === "switch") && <button className="text-button" onClick={() => actions.onOpenSetup(tool)}>Vendor page</button>}
       </div>}
     </div>
     {isHarness(tool.id) && <button className="sidebar-toggle tool-gear" aria-label={`Open ${tool.name} config file`} title={`Open ${tool.name} config file in your default editor`} onClick={() => void app().OpenToolConfig(tool.id).catch((err) => actions.onError(tool, err))}><GearIcon /></button>}

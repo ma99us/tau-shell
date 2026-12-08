@@ -42,18 +42,21 @@ func (application *App) checkToolUpdates(ctx context.Context) {
 	if err != nil {
 		winget = ""
 	}
-	found := map[string]string{}
+	found := map[string]tools.UpdateInfo{}
 	for _, status := range tools.DetectAll(ctx, tools.DefaultEnvironment()) {
 		spec, ok := tools.Lookup(status.ID)
 		if !ok || !status.Installed {
 			continue
 		}
 		if winget != "" && spec.Install.WingetID != "" {
-			available, checkErr := tools.CheckUpdate(ctx, winget, spec, tools.RunWingetHidden)
+			update, checkErr := tools.PlanWingetUpdate(ctx, winget, spec, status, tools.RunWingetHidden, tools.ClassifyInstalledPackage)
 			if checkErr != nil {
 				diagnostics.Warn("tool update check failed", checkErr, "tool", spec.ID)
-			} else if available != "" {
-				found[string(spec.ID)] = available
+			} else if update.Available != "" {
+				found[string(spec.ID)] = update
+				if update.Kind != tools.UpdateInPlace {
+					diagnostics.Info("tool update needs a different installer", "tool", spec.ID, "kind", update.Kind, "from", update.From, "to", update.To)
+				}
 			}
 		}
 
@@ -64,7 +67,7 @@ func (application *App) checkToolUpdates(ctx context.Context) {
 			if checkErr != nil {
 				diagnostics.Warn("managed tool update check failed", checkErr, "tool", spec.ID)
 			} else if tools.ReleaseVersionIsNewer(available, status.VersionOutput) {
-				found[string(spec.ID)] = available
+				found[string(spec.ID)] = tools.UpdateInfo{Available: available, Kind: tools.UpdateInPlace}
 			}
 		}
 
@@ -80,12 +83,12 @@ func (application *App) checkToolUpdates(ctx context.Context) {
 			if checkErr != nil {
 				diagnostics.Warn("npm harness update check failed", checkErr, "tool", spec.ID)
 			} else if available != "" {
-				found[string(spec.ID)] = available
+				found[string(spec.ID)] = tools.UpdateInfo{Available: available, Kind: tools.UpdateInPlace}
 			}
 		}
 	}
 	if latest := checkWSLUpdate(ctx); latest != "" {
-		found[wslUpdateKey] = latest
+		found[wslUpdateKey] = tools.UpdateInfo{Available: latest, Kind: tools.UpdateInPlace}
 	}
 	application.updatesMu.Lock()
 	application.toolUpdates = found
@@ -117,34 +120,36 @@ func checkWSLUpdate(ctx context.Context) string {
 	return ""
 }
 
-// GetToolUpdates returns the newest available version per tool id.
-func (application *App) GetToolUpdates() map[string]string {
+// GetToolUpdates returns the newest available version per tool id and how it
+// can be applied.
+func (application *App) GetToolUpdates() map[string]tools.UpdateInfo {
 	application.updatesMu.Lock()
 	defer application.updatesMu.Unlock()
-	copied := make(map[string]string, len(application.toolUpdates))
-	for id, version := range application.toolUpdates {
-		copied[id] = version
+	copied := make(map[string]tools.UpdateInfo, len(application.toolUpdates))
+	for id, update := range application.toolUpdates {
+		copied[id] = update
 	}
 	return copied
 }
 
 // CheckToolUpdates re-checks now (the Refresh button) and returns the result.
-func (application *App) CheckToolUpdates() map[string]string {
+func (application *App) CheckToolUpdates() map[string]tools.UpdateInfo {
 	application.checkToolUpdates(context.Background())
 	return application.GetToolUpdates()
 }
 
-// UpdateTool upgrades a tool through its declared update strategy after
-// native confirmation.
+// UpdateTool applies a known update after native confirmation: an in-place
+// update through the tool's declared strategy, or a confirmed installer switch
+// when the new version ships only with a different installer type.
 func (application *App) UpdateTool(id string) (result tools.InstallResult, err error) {
 	if !application.installMu.TryLock() {
 		return tools.InstallResult{}, errors.New("another tool installation or update is already in progress")
 	}
 	defer application.installMu.Unlock()
 	application.updatesMu.Lock()
-	available := application.toolUpdates[id]
+	update := application.toolUpdates[id]
 	application.updatesMu.Unlock()
-	if available == "" {
+	if update.Available == "" {
 		return tools.InstallResult{}, fmt.Errorf("no update is known for %q", id)
 	}
 	defer func() {
@@ -152,16 +157,111 @@ func (application *App) UpdateTool(id string) (result tools.InstallResult, err e
 			diagnostics.Error("tool update failed", err, "tool", id)
 			return
 		}
-		diagnostics.Info("tool update finished", "tool", id, "outcome", result.Outcome)
-		if result.Outcome == tools.InstallSucceeded {
+		diagnostics.Info("tool update finished", "tool", id, "kind", update.Kind, "outcome", result.Outcome, "winget_code", fmt.Sprintf("0x%08X", result.WingetCode))
+		switch {
+		case result.Outcome == tools.InstallSucceeded:
 			application.updatesMu.Lock()
 			delete(application.toolUpdates, id)
 			application.updatesMu.Unlock()
+		case result.WingetCode == tools.WingetUpdateTechnologyMismatch:
+			application.replanToolUpdate(id)
 		}
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), installTimeout)
 	defer cancel()
-	return application.installer().Update(ctx, tools.ID(id), available)
+	switch update.Kind {
+	case tools.UpdateSwitch:
+		return application.installer().SwitchInstaller(ctx, tools.ID(id), update)
+	case tools.UpdateVendor:
+		spec, _ := tools.Lookup(tools.ID(id))
+		return tools.InstallResult{Outcome: tools.InstallWingetUnavailable, Message: update.Reason, VendorURL: spec.Install.VendorURL}, nil
+	}
+	return application.installer().Update(ctx, tools.ID(id), update.Available)
+}
+
+// replanToolUpdate re-checks one winget tool after winget reported an
+// installer-type mismatch, so the Tools card offers the matching action.
+func (application *App) replanToolUpdate(id string) {
+	spec, ok := tools.Lookup(tools.ID(id))
+	if !ok || spec.Install.WingetID == "" {
+		return
+	}
+	winget, err := exec.LookPath("winget.exe")
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	status := tools.Detect(ctx, tools.DefaultEnvironment(), spec)
+	update, err := tools.PlanWingetUpdate(ctx, winget, spec, status, tools.RunWingetHidden, tools.ClassifyInstalledPackage)
+	if err != nil {
+		diagnostics.Warn("tool update re-check failed", err, "tool", id)
+		return
+	}
+	application.updatesMu.Lock()
+	if update.Available == "" {
+		delete(application.toolUpdates, id)
+	} else {
+		if application.toolUpdates == nil {
+			application.toolUpdates = map[string]tools.UpdateInfo{}
+		}
+		application.toolUpdates[id] = update
+	}
+	application.updatesMu.Unlock()
+}
+
+// sessionsUsingTool names running local sessions that depend on spec:
+// PowerShell sessions use pwsh, and each session runs its own harness.
+func (application *App) sessionsUsingTool(ctx context.Context, spec tools.Spec) ([]string, error) {
+	sessions, err := application.manager.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, current := range sessions {
+		if !current.RunningHere || current.Runtime == "wsl" {
+			continue
+		}
+		if spec.ID == tools.PowerShell || string(current.Tool) == string(spec.ID) {
+			names = append(names, current.Name)
+		}
+	}
+	return names, nil
+}
+
+func (application *App) confirmSwitch(spec tools.Spec, update tools.UpdateInfo, installed tools.InstalledPackage) (bool, error) {
+	diagnostics.Info("tool installer switch confirmation requested", "tool", spec.ID, "available", update.Available, "from", installed.Type, "to", update.To)
+	choice, err := application.messageDialog(application.ctx, switchConfirmation(spec, update, installed))
+	if err != nil {
+		return false, err
+	}
+	return strings.EqualFold(choice, "Yes"), nil
+}
+
+func switchConfirmation(spec tools.Spec, update tools.UpdateInfo, installed tools.InstalledPackage) runtime.MessageDialogOptions {
+	from, to := tools.InstallerTypeLabel(installed.Type), tools.InstallerTypeLabel(update.To)
+	removal := fmt.Sprintf("3. Remove the old %s copy:\n   winget %s", from, strings.Join(tools.UninstallArgs(installed.ProductCode), " "))
+	if installed.ProductCode == "" {
+		removal = fmt.Sprintf("3. The old %s copy cannot be identified for removal; remove it from Settings > Apps afterwards.", from)
+	}
+	message := fmt.Sprintf("%s %s is published only as an %s package. The installed %s is an %s install, so winget cannot update it in place.\n\n"+
+		"TauShell will:\n"+
+		"1. Download the %s installer with winget (hash-verified):\n   winget %s\n"+
+		"2. Install it next to the current copy.\n"+
+		"%s\n\n"+
+		"The old copy is removed only after the new one is registered; if any step fails, the current copy stays. "+
+		"Windows or the old installer may ask for administrator approval. Settings and profiles are kept by the vendor installers.",
+		spec.Name, update.Available, to, installed.Version, from,
+		to, strings.Join(tools.DownloadArgs(spec, update.Available, update.To, "<temp folder>"), " "),
+		removal)
+	return runtime.MessageDialogOptions{
+		Type:          runtime.QuestionDialog,
+		Title:         fmt.Sprintf("Switch %s to %s?", spec.Name, to),
+		Message:       message,
+		Buttons:       []string{"Yes", "No"},
+		DefaultButton: "No",
+		CancelButton:  "No",
+	}
 }
 
 func (application *App) confirmUpdate(spec tools.Spec, available string, current tools.Status) (bool, error) {

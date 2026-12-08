@@ -2,7 +2,7 @@ import { Component, DragEvent, ErrorInfo, KeyboardEvent, MouseEvent, ReactNode, 
 import { useEscape } from "./useEscape";
 import { createRoot } from "react-dom/client";
 import "@xterm/xterm/css/xterm.css";
-import { app, DialogRequest, InstallResult, Session, SessionEvent, ShutdownProgress, SkillsView, SystemStatus, ToolStatus, UpdateResult, WSLAction, WSLStatus } from "./bridge";
+import { app, DialogRequest, InstallResult, Session, SessionEvent, ShutdownProgress, SkillsView, SystemStatus, ToolStatus, ToolUpdate, UpdateResult, WSLAction, WSLStatus } from "./bridge";
 import { HomePanelId, PanelFeedbackState } from "./homePanel";
 import "./theme/base.css";
 import "./theme/dark.css";
@@ -172,7 +172,7 @@ function App() {
   const [installing, setInstalling] = useState("");
   const [toolNotice, setToolNotice] = useState<InstallResult | null>(null);
   const [toolNoticeToolId, setToolNoticeToolId] = useState("");
-  const [toolUpdates, setToolUpdates] = useState<Record<string, string>>({});
+  const [toolUpdates, setToolUpdates] = useState<Record<string, ToolUpdate>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [skillsView, setSkillsView] = useState<SkillsView | null>(null);
   const [skillsUpdating, setSkillsUpdating] = useState(false);
