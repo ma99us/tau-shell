@@ -677,20 +677,29 @@ h3 {
 .home-view-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 8px 20px;
   margin: 0 0 14px;
 }
 
-.view-button {
+.view-switch {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
-.view-button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--bg-control-hover);
-  color: var(--text-2);
+.view-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-5);
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.segmented.compact .segment {
+  min-height: 28px;
+  padding: 0 12px;
 }
 
 .section-title .muted,

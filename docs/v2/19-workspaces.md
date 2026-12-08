@@ -19,13 +19,15 @@ What the code does, with frontend unit tests (`frontend/test/workspaces.test.ts`
   folders have their own group; sessions without a mapping fall into "Sessions".
 - Groups keep the shared session order: a group sits where its first session
   appears, and grouping is only a view over the flat order.
-- Home has a "Group by workspace" toggle button, off by default and saved in
-  WebView local storage (`taushell.home-grouped.v1`). Off lists every session in
-  one flat grid. The sidebar always groups, and shows only sessions that have an
-  open tab.
-- Next to it, a sort button switches between "Sort: Recent first" (the default,
-  saved as `taushell.home-sort-recent.v1`) and "Sort: Default" (the saved order).
-  Recent first lists running sessions, then the latest `lastActive` time (the
+- Home has a "Group" segmented control, None or Workspace. It defaults to None
+  and is saved in WebView local storage (`taushell.home-grouped.v1`). None lists
+  every session in one flat grid. The sidebar always groups, and shows only
+  sessions that have an open tab.
+- Next to it, a "Sort" segmented control picks Recent (the default, saved as
+  `taushell.home-sort-recent.v1`) or Manual (the saved order). Both controls
+  show every option and highlight the active one, so the current view is always
+  visible (segmented controls, not toggle buttons whose caption changes).
+  Recent lists running sessions, then the latest `lastActive` time (the
   runtime state's last update: start, stop or recorded conversation), and orders
   groups by their newest session. It is only a view; the saved order is not
   changed, and dragging is disabled while it is on. Not verified in a real window.

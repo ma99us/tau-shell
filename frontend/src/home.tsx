@@ -3,7 +3,7 @@ import { useEscape } from "./useEscape";
 import { app, AppUpdate, CodexQuota, CopilotQuota, InstallResult, Session, SkillsView, SystemStatus, ToolStatus, WSLAction, WSLStatus } from "./bridge";
 import { UsageSummary, hasUsage, monthTooltip, usageText } from "./usage";
 import { GearIcon, HarnessIcon, RuntimeIcon, ToolIcon } from "./harnessIcons";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { usePlaces } from "./sessionTree";
 import { getHarnesses, harnessIds, harnessShort, isHarness } from "./harnesses";
 import { UserHarnesses } from "./userHarnesses";
@@ -190,8 +190,12 @@ export function Home({ sessions, workspaces, groupControls, loaded, autoResumeAl
       })()}
       {summary && hasUsage(summary.month) && <p className="home-usage" title={monthTooltip(summary)}>This month: <b className="kv">{usageText(summary.month)}</b>{harnessIds().map((tool) => hasUsage(summary.monthByTool?.[tool]) ? <span key={tool}> | {harnessShort(tool)} <b className="kv">{usageText(summary.monthByTool![tool])}</b></span> : null)}</p>}
       <div className="home-view-bar" role="toolbar" aria-label="Session list view">
-        <button className="secondary-button view-button" aria-pressed={grouped} title="Group sessions by workspace, or list them all together" onClick={() => changeGrouped(!grouped)}><Icon name="groupBy" size={14} />Group by workspace</button>
-        <button className="secondary-button view-button" aria-pressed={sortedRecent} title={sortedRecent ? "Recent first (running, then last active). Click for your saved order" : "Your saved order. Click to list recently active sessions first"} onClick={() => changeSortedRecent(!sortedRecent)}><Icon name="sortRecent" size={14} />{sortedRecent ? "Sort: Recent first" : "Sort: Default"}</button>
+        <ViewSwitch icon="groupBy" label="Group" value={grouped} onChange={changeGrouped} options={[
+          { value: false, text: "None", title: "List all sessions together" },
+          { value: true, text: "Workspace", title: "Group sessions under their workspace headers" }]} />
+        <ViewSwitch icon="sortRecent" label="Sort" value={sortedRecent} onChange={changeSortedRecent} options={[
+          { value: true, text: "Recent", title: "Running sessions first, then by last activity" },
+          { value: false, text: "Manual", title: "Your saved order; drag cards to reorder" }]} />
       </div>
       {sessions.length === 0 ? (!loaded ? <div className="loading-card" role="status"><span className="spinner" aria-hidden="true" /><span className="muted">Loading sessions...</span></div> : <div className="empty-card"><div className="empty-icon">+</div><h3>No sessions yet</h3><p>Create a session to connect a project folder to an AI harness such as Claude Code or GitHub Copilot CLI.</p>      <button className="primary-button" onClick={onNew}>New session</button></div>) :
         <>{(() => { const base = grouped ? workspaces : [{ group: ungrouped, sessions }]; return sortedRecent ? sortRecent(base) : base; })().map((workspace) => <div className="home-group" key={workspace.group.key}>
@@ -259,6 +263,18 @@ export type SkillsActions = {
 };
 
 const toolLabel = harnessShort;
+
+function ViewSwitch<T>({ icon, label, value, options, onChange }: {
+  icon: IconName; label: string; value: T; options: { value: T; text: string; title: string }[]; onChange: (value: T) => void;
+}) {
+  return <div className="view-switch">
+    <span className="view-switch-label"><Icon name={icon} size={14} />{label}</span>
+    <div className="segmented compact" role="radiogroup" aria-label={label}>
+      {options.map((option) => <button key={option.text} type="button" role="radio" aria-checked={value === option.value} title={option.title}
+        className={`segment${value === option.value ? " active" : ""}`} onClick={() => { if (value !== option.value) onChange(option.value); }}>{option.text}</button>)}
+    </div>
+  </div>;
+}
 
 function SkillsPanel({ skills, unsupportedNote, feedback, onDismissFeedback }: {
   skills: SkillsActions;
