@@ -67,6 +67,10 @@ type Widgets struct {
 	// ClearText is the command behind the Clear quick action; it discards the
 	// current conversation context, so the UI asks for confirmation first.
 	ClearText string `json:"clearText"`
+	// ImagePasteInput is the key sent on Ctrl+V when the clipboard holds an
+	// image and no text; the harness then reads the image itself. Empty means
+	// Ctrl+V pastes text only.
+	ImagePasteInput string `json:"imagePasteInput,omitempty"`
 }
 
 // InstallSource identifies a maintained winget package and the vendor's
@@ -214,6 +218,8 @@ func harnessSpecs() []Spec {
 				InterruptKeys: append([]string{}, item.Widgets.InterruptKeys...),
 				CompactText:   item.Widgets.CompactText,
 				ClearText:     item.Widgets.ClearText,
+
+				ImagePasteInput: item.Widgets.ImagePasteInput,
 			}
 			for _, command := range item.Widgets.Commands {
 				widgets.Commands = append(widgets.Commands, Command{Label: command.Label, Text: command.Text})

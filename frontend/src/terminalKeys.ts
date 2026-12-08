@@ -7,3 +7,28 @@ export function claudeModifiedEnterInput(event: Pick<globalThis.KeyboardEvent, "
   // xterm invokes keydown/keypress/keyup; send input only once.
   return event.type === "keydown" ? claudeShiftEnterCSIu : "";
 }
+
+// An image-only clipboard has no text: Wails then reports Windows error 0, which is not a failure.
+const isEmptyClipboardError = (error: unknown) => /operation completed successfully/i.test(error instanceof Error ? error.message : String(error));
+
+export type ClipboardAccess = { readText: () => Promise<string>; hasImage: () => Promise<boolean> };
+
+// Ctrl+V: text is pasted as before. With an image and no text, the harness's own
+// image-paste key is sent (Alt+V for Claude Code) so the harness reads the image itself.
+export async function pasteFromClipboard(clipboard: ClipboardAccess, imageInput: string | undefined, paste: (text: string) => void, input: (data: string) => void): Promise<void> {
+  let text = "";
+  try {
+    text = (await clipboard.readText()) ?? "";
+  } catch (error) {
+    if (!isEmptyClipboardError(error)) throw error;
+  }
+  if (text) paste(text);
+  else if (imageInput && await clipboard.hasImage()) input(imageInput);
+}
+
+// Browser paste event without text (right-click Paste) for a harness with an image-paste key:
+// send the image key, or xterm's own empty paste when there is no image.
+export async function finishImagePaste(clipboard: Pick<ClipboardAccess, "hasImage">, imageInput: string, paste: (text: string) => void, input: (data: string) => void): Promise<void> {
+  if (await clipboard.hasImage()) input(imageInput);
+  else paste("");
+}

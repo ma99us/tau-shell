@@ -22,7 +22,7 @@ import { reportFrontendFailure, isStoppedSessionError } from "./errors";
 import { Sep, sessionColorStyle, statusLabel } from "./sessionVisuals";
 import { isExpensiveModel } from "./modelTier";
 import { clearPollFailure, shouldReportPollFailure } from "./polling";
-import { claudeModifiedEnterInput } from "./terminalKeys";
+import { claudeModifiedEnterInput, finishImagePaste, pasteFromClipboard, type ClipboardAccess } from "./terminalKeys";
 
 export const terminalInstances = new Map<string, Terminal>();
 export const lastInputAt = new Map<string, number>();
@@ -70,14 +70,14 @@ function notifyTerminalReady(id: string, terminal: Terminal) {
   waiters.forEach((resolve) => resolve(terminal));
 }
 
-const terminalLiveState = new Map<string, { running: boolean; notify: (message: string) => void }>();
+const terminalLiveState = new Map<string, { running: boolean; notify: (message: string) => void; imagePasteInput?: string }>();
 
-const isEmptyClipboardError = (error: unknown) => /operation completed successfully/i.test(error instanceof Error ? error.message : String(error));
+const nativeClipboard: ClipboardAccess = { readText: () => window.runtime.ClipboardGetText(), hasImage: () => app().ClipboardHasImage() };
 
 // Windows Terminal convention: Ctrl+C copies only when text is selected (otherwise it is ^C
 // for the harness); Ctrl+V and Ctrl+Shift+C/V always paste/copy. Uses the native clipboard
 // because WebView2's navigator.clipboard needs a permission prompt.
-function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal, tool: string, onError: (error: unknown) => void, onQueueDraft: () => boolean): boolean {
+function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal, tool: string, imagePasteInput: () => string | undefined, onError: (error: unknown) => void, onQueueDraft: () => boolean): boolean {
   const claudeModifiedEnter = claudeModifiedEnterInput(event, tool);
   if (claudeModifiedEnter !== null) {
     event.preventDefault();
@@ -109,8 +109,7 @@ function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal,
       void window.runtime.ClipboardSetText(text).then(() => terminal.clearSelection()).catch((error) => onError(error));
     }
   } else {
-    // An image-only clipboard has no text: Wails then reports Windows error 0, which is not a failure.
-    void window.runtime.ClipboardGetText().then((text) => { if (text) terminal.paste(text); }).catch((error) => { if (!isEmptyClipboardError(error)) onError(error); });
+    void pasteFromClipboard(nativeClipboard, imagePasteInput(), (text) => terminal.paste(text), (data) => terminal.input(data, true)).catch((error) => onError(error));
   }
   return false;
 }
@@ -299,7 +298,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
   const runningRef = useRef(session?.runningHere ?? false);
   runningRef.current = session?.runningHere ?? false;
   // The terminal outlives this component, so its key handler reads the latest state from here.
-  if (session) terminalLiveState.set(session.id, { running: session.runningHere, notify: (message) => onNotice?.(message) });
+  if (session) terminalLiveState.set(session.id, { running: session.runningHere, notify: (message) => onNotice?.(message), imagePasteInput: harness?.widgets.imagePasteInput });
   const [git, setGit] = useState<GitStatus | null>(null);
   const [model, setModel] = useState("");
   const [usage, setUsage] = useState<SessionUsage | null>(null);
@@ -387,6 +386,16 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
     const onMouseDown = () => logPointerEvent("mousedown");
     container.current.addEventListener("pointerdown", onPointerDown, true);
     container.current.addEventListener("mousedown", onMouseDown, true);
+    // Right-click Paste of an image without text: send the harness image key instead of xterm's empty paste.
+    const onPaste = (event: ClipboardEvent) => {
+      const imagePasteInput = terminalLiveState.get(session.id)?.imagePasteInput;
+      const target = terminalInstances.get(session.id);
+      if (!imagePasteInput || !target || event.clipboardData?.getData("text/plain")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void finishImagePaste(nativeClipboard, imagePasteInput, (text) => target.paste(text), (data) => target.input(data, true)).catch((error) => onError(error));
+    };
+    container.current.addEventListener("paste", onPaste, true);
     if (!terminal) {
       terminal = new Terminal({ convertEol: false, cursorBlink: true, scrollback: 0, fontFamily: theme.fontMono(), ...theme.terminal() });
       terminal.loadAddon(fit);
@@ -395,7 +404,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
       terminal.onTitleChange((title) => terminalTitles.set(session.id, title));
       terminal.onData((data) => { lastInputAt.set(session.id, Date.now()); void app().WriteTerminal(session.id, data).catch((err) => onError(err)); });
       terminal.onBinary((data) => { void app().WriteTerminalBinary(session.id, btoa(data)).catch((err) => onError(err)); });
-      terminal.attachCustomKeyEventHandler((event) => handleClipboardKey(event, terminal!, session.tool, onError, () => {
+      terminal.attachCustomKeyEventHandler((event) => handleClipboardKey(event, terminal!, session.tool, () => terminalLiveState.get(session.id)?.imagePasteInput, onError, () => {
         const live = terminalLiveState.get(session.id);
         return queueTypedPrompt(session, (message) => live?.notify(message), live?.running ?? false);
       }));
@@ -442,6 +451,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
       observer.disconnect();
       container.current?.removeEventListener("pointerdown", onPointerDown, true);
       container.current?.removeEventListener("mousedown", onMouseDown, true);
+      container.current?.removeEventListener("paste", onPaste, true);
       mouseModeSubscription.dispose();
       terminal?.dispose();
       terminalInstances.delete(session.id);

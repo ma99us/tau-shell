@@ -86,7 +86,8 @@
         "\u001b"
       ],
       "compactText": "/compact",
-      "clearText": "/clear"
+      "clearText": "/clear",
+      "imagePasteInput": "\u001bv"
     },
     "Companions": null,
     "Install": {
@@ -159,7 +160,8 @@
         "\u001b"
       ],
       "compactText": "/compact",
-      "clearText": ""
+      "clearText": "",
+      "imagePasteInput": "\u0016"
     },
     "Companions": null,
     "Install": {
@@ -247,7 +249,8 @@
         "\u001b"
       ],
       "compactText": "/compact",
-      "clearText": "/clear"
+      "clearText": "/clear",
+      "imagePasteInput": "\u0016"
     },
     "Companions": null,
     "Install": {
@@ -318,7 +321,8 @@
         "\u001b"
       ],
       "compactText": "/compact",
-      "clearText": "/new"
+      "clearText": "/new",
+      "imagePasteInput": "\u001bv"
     },
     "Companions": null,
     "Install": {
@@ -400,7 +404,8 @@
         "\u001b"
       ],
       "compactText": "/compact",
-      "clearText": "/new"
+      "clearText": "/new",
+      "imagePasteInput": "\u0016"
     },
     "Companions": null,
     "Install": {

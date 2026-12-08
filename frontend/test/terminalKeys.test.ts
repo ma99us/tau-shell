@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeModifiedEnterInput, claudeShiftEnterCSIu } from "../src/terminalKeys.ts";
+import { claudeModifiedEnterInput, claudeShiftEnterCSIu, finishImagePaste, pasteFromClipboard, type ClipboardAccess } from "../src/terminalKeys.ts";
 
 type KeyEvent = Pick<globalThis.KeyboardEvent, "type" | "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey">;
 
@@ -29,4 +29,42 @@ test("modified combinations except plain Shift+Enter are not remapped", () => {
   assert.equal(claudeModifiedEnterInput(key({ shiftKey: true, ctrlKey: true }), "claude-code"), null);
   assert.equal(claudeModifiedEnterInput(key({ shiftKey: true, altKey: true }), "claude-code"), null);
   assert.equal(claudeModifiedEnterInput(key({ shiftKey: true, metaKey: true }), "claude-code"), null);
+});
+
+const emptyClipboardError = () => { throw new Error("The operation completed successfully."); };
+const clipboard = (text: () => string, image: boolean): ClipboardAccess => ({ readText: async () => text(), hasImage: async () => image });
+
+async function ctrlV(access: ClipboardAccess, imageInput?: string) {
+  const sent: string[] = [];
+  await pasteFromClipboard(access, imageInput, (text) => sent.push(`paste:${text}`), (data) => sent.push(`input:${data}`));
+  return sent;
+}
+
+test("Ctrl+V pastes clipboard text unchanged, even when an image is also present", async () => {
+  assert.deepEqual(await ctrlV(clipboard(() => "hello", false), "\x1bv"), ["paste:hello"]);
+  assert.deepEqual(await ctrlV(clipboard(() => "hello", true), "\x1bv"), ["paste:hello"]);
+  assert.deepEqual(await ctrlV(clipboard(() => "hello", true)), ["paste:hello"]);
+});
+
+test("Ctrl+V with an image and no text sends the harness image-paste key", async () => {
+  assert.deepEqual(await ctrlV(clipboard(emptyClipboardError, true), "\x1bv"), ["input:\x1bv"]);
+  assert.deepEqual(await ctrlV(clipboard(() => "", true), "\x16"), ["input:\x16"]);
+});
+
+test("Ctrl+V sends nothing without text, without an image, or without a harness image key", async () => {
+  assert.deepEqual(await ctrlV(clipboard(emptyClipboardError, false), "\x1bv"), []);
+  assert.deepEqual(await ctrlV(clipboard(emptyClipboardError, true)), []);
+});
+
+test("Ctrl+V reports real clipboard failures without sending anything", async () => {
+  const sent: string[] = [];
+  await assert.rejects(pasteFromClipboard(clipboard(() => { throw new Error("Access is denied."); }, true), "\x1bv", (text) => sent.push(text), (data) => sent.push(data)), /Access is denied/);
+  assert.deepEqual(sent, []);
+});
+
+test("Right-click paste without text sends the image key, or xterm's empty paste when there is no image", async () => {
+  const sent: string[] = [];
+  await finishImagePaste({ hasImage: async () => true }, "\x1bv", (text) => sent.push(`paste:${text}`), (data) => sent.push(`input:${data}`));
+  await finishImagePaste({ hasImage: async () => false }, "\x1bv", (text) => sent.push(`paste:${text}`), (data) => sent.push(`input:${data}`));
+  assert.deepEqual(sent, ["input:\x1bv", "paste:"]);
 });

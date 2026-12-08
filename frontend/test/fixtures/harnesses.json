@@ -41,7 +41,7 @@
     },
     "builtin": true,
     "path": "builtin/copilot-cli.yaml",
-    "hash": "eeebab817d59674ba3e46ceb5f1ea1e6d6aa1c6ce65ce7d67a657288a7a82bfa"
+    "hash": "ebd2505a3bc811f15fd4ded34dfa14dd84a63c1ef4b553c6dbdfc1eb2143ac0f"
   },
   {
     "id": "claude-code",
@@ -74,7 +74,7 @@
     },
     "builtin": true,
     "path": "builtin/claude-code.yaml",
-    "hash": "70b0dd05dbb98b8b2e57f01c80c199e85c90151adbac0fa480d2b0dd1321da39"
+    "hash": "fb68476496e9c79fd6c1c7544b5f787cbc6c23dbfb3d26f7d62658807776cba9"
   },
   {
     "id": "codex",
@@ -90,7 +90,7 @@
     },
     "builtin": true,
     "path": "builtin/codex.yaml",
-    "hash": "3bbb82230f52b7e257aceb5e3c26ce7749c0acfc9a0a185be4bde6c640d01df8"
+    "hash": "e30864d79a3e58f7c55d9682949cabe31984d1548b4adebf028fa63dfd40abd3"
   },
   {
     "id": "opencode",
@@ -105,7 +105,7 @@
     },
     "builtin": true,
     "path": "builtin/opencode.yaml",
-    "hash": "8522d456ae848c2c36f1df9d4f20a92a9cf6a77f8db1f2358366acdbc002f6ad"
+    "hash": "928e2a0ff9dc49e92850e5a911e44131bf63314507360b0f0207805cee311185"
   },
   {
     "id": "gsd",
@@ -121,6 +121,6 @@
     },
     "builtin": true,
     "path": "builtin/gsd.yaml",
-    "hash": "90d8a4f78d1df57ab16d25a77a54ae5ca6273b04c24ec57893a373c1b0691d9b"
+    "hash": "a3a832ab12e78818b3f50dc0e4fa9c17252005509a1cb58f1fd6e7090827132a"
   }
 ]

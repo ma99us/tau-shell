@@ -40,6 +40,7 @@ widgets:
     - { label: Help, text: "/help" }
   models: ["default", "sonnet", "opus", "opusplan", "haiku"]
   interrupt_keys: ["\x1b"]
+  image_paste_input: "\x1bv"
   compact_text: "/compact"
   clear_text: "/clear"
 # Claude Code 2.1.316 animates the title prefix with U+25D0-25D3 while working

@@ -80,6 +80,8 @@ widgets:                       # quick actions typed into the session (unconfirm
   # model_picker: "/models"  # for harnesses without "/model <id>": open this picker, then type
   #                           # each models entry into its search box and press Enter
   interrupt_keys: ["\x1b"]
+  # image_paste_input: "\x1bv" # key the harness reads a clipboard image on; Ctrl+V sends it
+  #                            # when the clipboard has an image and no text (omit: text only)
 cues:                          # ordered rules; the first match wins
   - { state: working, source: last-rows, rows: 2, pattern: 'esc to interrupt', ignore_case: true }
   - { state: idle,    source: title,     pattern: '^Demo' }

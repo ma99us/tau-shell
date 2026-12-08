@@ -114,6 +114,7 @@ export type HarnessWidgets = {
   interruptKeys: string[];
   compactText: string;
   clearText: string;
+  imagePasteInput?: string;
 };
 
 export type WorktreeInfo = { name: string; path: string; mainRepo: string; branch: string };
@@ -293,6 +294,7 @@ type WailsApp = {
   OpenPresetsFile(): Promise<void>;
   LogFrontendFailure(source: string, message: string, stack: string): Promise<void>;
   LogTerminalPointerEvent(id: string, event: "pointerdown" | "mousedown"): Promise<void>;
+  ClipboardHasImage(): Promise<boolean>;
   LogTerminalMouseTrackingMode(id: string, mode: "none" | "x10" | "vt200" | "drag" | "any"): Promise<void>;
   SelectWorkingDirectory(): Promise<string>;
   SelectWSLWorkingDirectory(distro: string): Promise<string>;

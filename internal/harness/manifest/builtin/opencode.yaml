@@ -47,6 +47,7 @@ widgets:
     - "GPT-6.1 Sol GitHub Copilot"
     - "Gemini 3.8 Flash GitHub Copilot"
   interrupt_keys: ["\x1b", "\x1b"]
+  image_paste_input: "\x16"
   compact_text: "/compact"
   clear_text: "/new"
 model: opencode-db

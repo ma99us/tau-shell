@@ -37,6 +37,7 @@ widgets:
     - { label: Subagents, text: "/subagent" }
     - { label: Help, text: "/help" }
   interrupt_keys: ["\x1b"]
+  image_paste_input: "\x1bv"
   compact_text: "/compact"
   clear_text: "/new"
 model: gsd-jsonl

@@ -109,6 +109,8 @@ type Widgets struct {
 	InterruptKeys []string  `yaml:"interrupt_keys,omitempty"`
 	CompactText   string    `yaml:"compact_text,omitempty"`
 	ClearText     string    `yaml:"clear_text,omitempty"`
+	// ImagePasteInput is the key the harness reads a clipboard image on.
+	ImagePasteInput string `yaml:"image_paste_input,omitempty"`
 }
 
 // Cue is one ordered state rule. The first rule whose pattern matches wins.

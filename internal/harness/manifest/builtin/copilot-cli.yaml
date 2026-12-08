@@ -39,6 +39,7 @@ widgets:
   models: ["auto", "claude-sonnet-5.5", "claude-opus-5.5", "claude-haiku-5.5"]
   # A single Esc was verified not to stop Copilot CLI; it needs Esc twice.
   interrupt_keys: ["\x1b", "\x1b"]
+  image_paste_input: "\x16"
   compact_text: "/compact"
   clear_text: "/clear"
 # Read from the last two screen rows only, never the whole screen. The
