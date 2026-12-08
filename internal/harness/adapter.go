@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/ma99us/tau-shell/internal/executable"
 	"github.com/ma99us/tau-shell/internal/harness/manifest"
 	"github.com/ma99us/tau-shell/internal/session"
 )
@@ -187,9 +187,9 @@ func ExecutableName(id session.Harness) (string, error) {
 }
 
 func (adapter cliAdapter) FindExecutable() (string, error) {
-	path, err := exec.LookPath(adapter.manifest.Executable)
+	path, err := executable.LookPath(adapter.manifest.Executable)
 	if err != nil {
-		return "", fmt.Errorf("%s executable not found on PATH: %w", adapter.manifest.ID, err)
+		return "", fmt.Errorf("%s executable unavailable: %w", adapter.manifest.ID, err)
 	}
 	return path, nil
 }

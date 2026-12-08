@@ -17,6 +17,15 @@ Windows only. The status of the work is in
 - Optional: `scripts/fetch-conpty.ps1` places `conpty.dll` + `OpenConsole.exe`
   next to the executable (bundled ConPTY); otherwise inbox ConPTY is used.
 
+Harness discovery, tool probes, and PowerShell runtime lookup share
+`internal/executable`: normal PATH lookup wins. On Windows, a missing bare
+command is also checked in registry PATH entries and standard per-user
+WinGet Links, `.local\bin`, and npm
+directories. Lookup does not modify PATH, invoke a shell, search backup files,
+or repair installations. Missing command shims after an interrupted installer
+still require repair through the tool's installer; a previously running
+conversation does not prove its executable is available for a new launch.
+
 ## Build, test, run
 
 ```powershell

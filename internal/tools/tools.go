@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ma99us/tau-shell/internal/executable"
 	"github.com/ma99us/tau-shell/internal/harness/manifest"
 )
 
@@ -357,7 +358,7 @@ type Environment struct {
 
 func DefaultEnvironment() Environment {
 	return Environment{
-		LookPath: exec.LookPath,
+		LookPath: executable.LookPath,
 		Run: func(ctx context.Context, path string, args ...string) ([]byte, error) {
 			command := exec.CommandContext(ctx, path, args...)
 			hideWindow(command)
@@ -388,7 +389,7 @@ func Detect(ctx context.Context, environment Environment, spec Spec) Status {
 	}
 	path, err := environment.LookPath(spec.Executable)
 	if err != nil {
-		status.Error = fmt.Sprintf("%s was not found on PATH", spec.Executable)
+		status.Error = fmt.Sprintf("%s was not found: %v", spec.Executable, err)
 		return status
 	}
 	status.Installed = true
@@ -421,7 +422,7 @@ func Detect(ctx context.Context, environment Environment, spec Spec) Status {
 		component := CompanionStatus{Name: companion.Name}
 		componentPath, lookupErr := environment.LookPath(companion.Executable)
 		if lookupErr != nil {
-			component.Error = fmt.Sprintf("%s was not found on PATH", companion.Executable)
+			component.Error = fmt.Sprintf("%s was not found: %v", companion.Executable, lookupErr)
 			status.Installed = false
 			status.Error = component.Error
 			status.Companions = append(status.Companions, component)

@@ -5,8 +5,8 @@ package runtime
 import (
 	"fmt"
 	"os"
-	"os/exec"
 
+	"github.com/ma99us/tau-shell/internal/executable"
 	"github.com/ma99us/tau-shell/internal/harness"
 	"github.com/ma99us/tau-shell/internal/session"
 )
@@ -55,7 +55,7 @@ type Runtime interface {
 
 // Default returns the runtime used by every session today.
 func Default() Runtime {
-	return powershellRuntime{lookPath: exec.LookPath, homeDir: os.UserHomeDir}
+	return powershellRuntime{lookPath: executable.LookPath, homeDir: os.UserHomeDir}
 }
 
 type powershellRuntime struct {
