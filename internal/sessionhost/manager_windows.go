@@ -78,17 +78,18 @@ type Snapshot struct {
 }
 
 type managedSession struct {
-	config      session.Config
-	process     sessionProcess
-	done        chan struct{}
-	mu          sync.RWMutex
-	stopMu      sync.Mutex
-	status      session.RuntimeStatus
-	detail      string
-	forced      bool
-	quitAsked   bool
-	hasResumeID bool
-	resumeNote  string
+	config         session.Config
+	process        sessionProcess
+	done           chan struct{}
+	mu             sync.RWMutex
+	stopMu         sync.Mutex
+	status         session.RuntimeStatus
+	detail         string
+	forced         bool
+	quitAsked      bool
+	hasResumeID    bool
+	resumeNote     string
+	attachedSkills []string
 	// cleanup stops processes a forced exit left behind (WSL only); nil otherwise.
 	cleanup func() (int, error)
 	// switching is set while the session is closed to move to another conversation;
@@ -197,49 +198,57 @@ func (manager *Manager) SetSkills(provider SkillProvider) {
 // skills are off, unsupported, or unavailable. Problems are logged, never
 // fatal. Skill-provider access is copied under manager.mu; probing and
 // preparation deliberately run without the global manager lock.
-func (manager *Manager) skillArgs(ctx context.Context, adapter harness.Adapter, config session.Config, target launchTarget, launchToken string) []string {
+func (manager *Manager) skillArgs(ctx context.Context, adapter harness.Adapter, config session.Config, target launchTarget, launchToken string) (args, names []string) {
 	manager.mu.Lock()
 	provider := manager.skills
 	manager.mu.Unlock()
 	if provider == nil || !config.SkillsEnabled() {
-		return nil
+		return nil, nil
 	}
 	if !adapter.HasSkillDirectoryRoute() {
-		return nil
+		return nil, nil
 	}
 	item, ok := manifest.Get(string(config.Tool))
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	option := item.Skills.SkillDirOption()
 	if !target.supportsSkillOption(ctx, config, option) {
 		diagnostics.Warn("harness does not support its skill-directory option; launching without TauShell skills", errors.New("unsupported flag"), "tool", config.Tool, "option", option)
-		return nil
+		return nil, nil
 	}
 	dir, names, warnings, err := provider.Prepare(string(config.Tool), launchToken)
 	if err != nil {
 		diagnostics.Warn("prepare TauShell skills failed; launching without them", err, "tool", config.Tool)
-		return nil
+		return nil, nil
 	}
 	for _, warning := range warnings {
 		diagnostics.Warn("TauShell skill warning", errors.New(warning), "tool", config.Tool)
 	}
 	if dir == "" {
-		return nil
+		return nil, nil
 	}
 	if target.wsl != nil {
 		// The harness sees the Windows skill folder through the distro's drive mounts.
 		native, err := target.wsl.ToNativePath(dir)
 		if err != nil {
 			diagnostics.Warn("TauShell skills cannot be mapped into WSL; launching without them", err, "tool", config.Tool)
-			return nil
+			return nil, nil
 		}
 		dir = native
 	}
 	diagnostics.Info("TauShell skills attached", "session_id", config.ID, "tool", config.Tool, "skill_dir", dir, "skills", strings.Join(names, ","))
-	return harness.SkillDirectoryArgs(option, dir)
+	return harness.SkillDirectoryArgs(option, dir), names
 }
 
+// AttachedSkills reports the managed skills passed to this running harness.
+func (manager *Manager) AttachedSkills(id string) []string {
+	current := manager.get(id)
+	if current == nil || !current.isRunning() {
+		return nil
+	}
+	return append([]string(nil), current.attachedSkills...)
+}
 func New(configDirectory, databasePath string, emit func(Event)) (*Manager, error) {
 	if err := os.MkdirAll(filepath.Dir(databasePath), 0o700); err != nil {
 		return nil, fmt.Errorf("create TauShell data directory: %w", err)
@@ -678,7 +687,8 @@ func (manager *Manager) start(ctx context.Context, id string, restoring, fresh b
 	}
 	launchedAt := time.Now()
 	args := adapter.Argv(config.LaunchArgs, restoring, runtime.HarnessSessionID)
-	args = append(args, manager.skillArgs(ctx, adapter, config, target, runtime.LaunchToken)...)
+	skillArgs, attachedSkills := manager.skillArgs(ctx, adapter, config, target, runtime.LaunchToken)
+	args = append(args, skillArgs...)
 	command, err := target.runtime.Command(hostruntime.LaunchSpec{Executable: harnessExecutable, Args: args, UTF8: config.UTF8Enabled(), WorkingDir: config.WorkingDir})
 	if err != nil {
 		return Snapshot{}, errors.Join(err, manager.store.Finish(ctx, id, session.StatusFailed, err.Error()))
@@ -710,13 +720,14 @@ func (manager *Manager) start(ctx context.Context, id string, restoring, fresh b
 		return Snapshot{}, errors.Join(fmt.Errorf("persist launched session: %w", err), closeErr, finishErr)
 	}
 	current := &managedSession{
-		config:      config,
-		process:     process,
-		done:        make(chan struct{}),
-		status:      session.StatusRunning,
-		hasResumeID: runtime.HarnessSessionID != "",
-		resumeNote:  discoveryNote,
-		cleanup:     target.cleanup(runtime.LaunchToken),
+		config:         config,
+		process:        process,
+		done:           make(chan struct{}),
+		status:         session.StatusRunning,
+		hasResumeID:    runtime.HarnessSessionID != "",
+		resumeNote:     discoveryNote,
+		attachedSkills: attachedSkills,
+		cleanup:        target.cleanup(runtime.LaunchToken),
 	}
 	manager.mu.Lock()
 	manager.sessions[id] = current

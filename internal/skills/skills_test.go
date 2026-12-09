@@ -9,10 +9,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
+
+	"github.com/ma99us/tau-shell/internal/presets"
 )
 
 func skillFS(files map[string]string) fstest.MapFS {
@@ -62,6 +65,71 @@ func TestManifestLimitsSkillsAndGatesPresets(t *testing.T) {
 	}), SourceLocal, "test")
 	if len(loaded.Skills) != 1 || len(loaded.Presets) != 1 || loaded.Presets[0].Skill != "alpha" {
 		t.Fatalf("loaded = %+v", loaded)
+	}
+}
+
+func TestManifestGroupsWarnOnFutureKeysAndRejectInvalidGroups(t *testing.T) {
+	load := func(manifest string) Loaded {
+		return Load(skillFS(map[string]string{ManifestName: manifest, "skills/alpha/SKILL.md": goodSkill}), SourceLocal, "test")
+	}
+	got := load("version: 1\nfuture: {enabled: true}\ngroups:\n  Zebra: [alpha]\n  Apple: []\n")
+	if len(got.Skills) != 1 || len(got.Groups) != 2 || got.Groups[0].Name != "Zebra" || len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], `"future"`) {
+		t.Fatalf("manifest = %+v", got)
+	}
+	for _, input := range []string{
+		"groups:\n  One: [alpha]\n  Two: [alpha]\n",
+		"groups:\n  One: alpha\n",
+		"groups:\n  One: [bad/name]\n",
+		"groups:\n  One: []\n  one: []\n",
+		"presets:\n  - {name: Run, text: go, unknown: 1}\n",
+	} {
+		if got := load(input); len(got.Warnings) != 1 || len(got.Skills) != 0 {
+			t.Errorf("expected invalid source for %q: %+v", input, got)
+		}
+	}
+}
+
+func TestMergeGroupsPreservesSourcePrecedence(t *testing.T) {
+	sources := []Loaded{
+		{Label: "high", Groups: Groups{{Name: "High", Skills: []string{"alpha", "unknown"}}}},
+		{Label: "low", Groups: Groups{{Name: "Low", Skills: []string{"alpha", "beta"}}}},
+	}
+	order, assigned, warnings := mergeGroups(sources, []Skill{{Name: "alpha"}, {Name: "beta"}})
+	if !slices.Equal(order, []string{"High", "Low"}) || assigned["alpha"] != "High" || assigned["beta"] != "Low" ||
+		len(warnings) != 1 || !strings.Contains(warnings[0], "unknown") {
+		t.Fatalf("groups = %v, %v, %v", order, assigned, warnings)
+	}
+}
+
+func TestMenuPresetsBackfillsOnlyMatchingBundledPrompts(t *testing.T) {
+	sources := []Loaded{
+		{Kind: SourceCookbook, Presets: []presets.Preset{
+			{Name: "Match", Text: "Same prompt", Group: "Source group"},
+			{Name: "Changed", Text: "New prompt"},
+		}},
+		{Kind: SourceBundled, Presets: []presets.Preset{
+			{Name: "Match", Text: "Same prompt", Group: "Templates", Description: "Bundled hint"},
+			{Name: "Changed", Text: "Old prompt", Description: "Old hint"},
+		}},
+	}
+	list := menuPresets(sources)
+	if len(list) != 2 || list[0].Group != "Source group" || list[0].Description != "Bundled hint" || list[1].Description != "" {
+		t.Fatalf("presets = %+v", list)
+	}
+}
+
+func TestPromptMenuOnlyOffersSkillsAttachedToTheLaunch(t *testing.T) {
+	library, err := NewLibrary(t.TempDir(), Config{Enabled: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, entries, available := library.PromptMenu("copilot-cli", []string{"jira-flow"})
+	if len(entries) != 1 || !entries[0].Attached || entries[0].Group != "Jira flows" || !available["jira-flow"] {
+		t.Fatalf("attached skill not offered: %+v, %v", entries, available)
+	}
+	_, _, entries, available = library.PromptMenu("opencode", nil)
+	if len(entries) != 0 || len(available) != 0 {
+		t.Fatalf("unattached skills offered: %+v, %v", entries, available)
 	}
 }
 

@@ -40,13 +40,14 @@ TauShell -> ConPTY -> wsl.exe -> AI harness inside a WSL2 distro (experimental)
   default. It uses authenticated HTTPS with certificate pinning.
   [Phone setup](android/README.md).
 - **Canned prompts and queued follow-ups.** The session's right-side toolbar
-  has saved prompts and a prompt queue. Add tasks while an agent works.
+  groups saved prompts, cookbook skills, and templates, with descriptions and
+  a filter for longer lists. Add tasks to the prompt queue while an agent works.
   TauShell sends one prompt at a time when a supported harness is confirmed
   idle. It does not answer permission prompts or replace unsent text.
   Press Ctrl+Enter in the terminal to move the text you typed into the queue
   instead of sending it (not yet verified against each harness).
-  Right-click a saved prompt in the Prompts menu and choose Queue to add it to
-  the queue instead of sending it now.
+  Right-click a saved prompt and choose Queue. Prompts marked **Edit first**
+  open a draft instead, so you can finish them before selecting Add.
   Queued prompts are saved locally and survive restarts; after a restart the queue stays paused until you press Send in the queue popup.
 - **Reusable skills from ai-cookbook.** Start with a bundled
   [ai-cookbook](https://github.com/mgerdov-igt/ai-cookbook) skill library,

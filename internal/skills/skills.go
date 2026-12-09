@@ -41,9 +41,48 @@ var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // Manifest is the optional tau-shell.yaml at a source root.
 type Manifest struct {
-	Version int              `yaml:"version"`
-	Skills  []string         `yaml:"skills"`
-	Presets []presets.Preset `yaml:"presets"`
+	Version int                  `yaml:"version"`
+	Skills  []string             `yaml:"skills"`
+	Presets []presets.Preset     `yaml:"presets"`
+	Groups  Groups               `yaml:"groups"`
+	Extra   map[string]yaml.Node `yaml:",inline"`
+}
+
+type Group struct {
+	Name   string
+	Skills []string
+}
+
+type Groups []Group
+
+func (groups *Groups) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return errors.New("groups must be a mapping of names to skill lists")
+	}
+	seenNames, seenSkills := map[string]bool{}, map[string]bool{}
+	for i := 0; i < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		name := key.Value
+		if key.Tag != "!!str" || name == "" || len(name) > 40 || strings.TrimSpace(name) != name ||
+			strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r > '~' }) || seenNames[strings.ToLower(name)] {
+			return fmt.Errorf("invalid or duplicate skill group %q", name)
+		}
+		if value.Kind != yaml.SequenceNode {
+			return fmt.Errorf("skill group %q must contain a list", name)
+		}
+		group := Group{Name: name}
+		for _, item := range value.Content {
+			skill := item.Value
+			if item.Tag != "!!str" || !namePattern.MatchString(skill) || seenSkills[skill] {
+				return fmt.Errorf("invalid or repeated skill %q in group %q", skill, name)
+			}
+			group.Skills = append(group.Skills, skill)
+			seenSkills[skill] = true
+		}
+		*groups = append(*groups, group)
+		seenNames[strings.ToLower(name)] = true
+	}
+	return nil
 }
 
 // Skill is one validated skill folder inside a source.
@@ -61,6 +100,7 @@ type Loaded struct {
 	Label    string
 	Skills   []Skill
 	Presets  []presets.Preset
+	Groups   Groups
 	Warnings []string
 }
 
@@ -103,6 +143,15 @@ func Load(root fs.FS, kind, label string) Loaded {
 		return loaded
 	}
 	loaded.Presets = manifest.Presets
+	loaded.Groups = manifest.Groups
+	var extra []string
+	for key := range manifest.Extra {
+		extra = append(extra, key)
+	}
+	sort.Strings(extra)
+	for _, key := range extra {
+		loaded.Warnings = append(loaded.Warnings, fmt.Sprintf("%s: ignoring unknown manifest key %q", label, key))
+	}
 	entries, err := fs.ReadDir(root, "skills")
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {

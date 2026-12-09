@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useId, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Session } from "./bridge";
 import { clearQueue, enqueuePrompt, getQueue, queuesVersion, removeQueued, resumeQueue, sendNextNow, subscribeQueues, updateQueued } from "./promptQueue";
 import { Icon } from "./icons";
@@ -15,7 +15,11 @@ export function useQueueLength(sessionId: string): number {
   return getQueue(sessionId).items.length;
 }
 
-export function QueuePanel({ session }: { session: Session }) {
+export function QueuePanel({ session, prefill, onDiscardPrefill }: {
+  session: Session;
+  prefill: { text: string } | null;
+  onDiscardPrefill: () => void;
+}) {
   useSyncExternalStore(subscribeQueues, queuesVersion);
   const queue = getQueue(session.id);
   const [text, setText] = useState("");
@@ -35,7 +39,11 @@ export function QueuePanel({ session }: { session: Session }) {
     setText("");
   };
   return <div className="queue-panel">
-    <div className="toolbar-popover-note">Queued prompts are typed one at a time when the harness is confirmed idle. They are saved on this computer and kept across restarts, but after a restart the queue stays paused until you press Send.</div>
+    <div className="toolbar-popover-note">
+      TauShell sends one prompt at a time when it confirms the harness is idle.
+      The queue is saved on this PC. After restarting TauShell, click Send to resume.
+      Use Ctrl+Enter in the terminal to queue your draft. Here, Enter adds a prompt and Shift+Enter starts a new line.
+    </div>
     {queue.items.map((item, index) => editing === item.id ? <form className="queue-edit" key={item.id} onSubmit={(event) => { event.preventDefault(); saveEdit(item.id); }}>
       <textarea rows={3} autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => submitOnEnter(event, () => saveEdit(item.id))} aria-label="Edit queued prompt" />
       <div className="queue-edit-actions"><button type="submit" disabled={!draft.trim()}>Save</button><button type="button" onClick={() => setEditing(null)}>Cancel</button></div>
@@ -52,9 +60,25 @@ export function QueuePanel({ session }: { session: Session }) {
       {queue.items.length > 0 && <button className="queue-link" onClick={() => clearQueue(session.id)}>Clear queue</button>}
     </div>
     <hr />
-    <form className="toolbar-popover-form queue-prompt-form" onSubmit={(event) => { event.preventDefault(); add(text); }}>
+    {prefill && <PresetQueueDraft prefill={prefill} onCancel={onDiscardPrefill}
+      onAdd={(value) => { enqueuePrompt(session.id, value.trim()); onDiscardPrefill(); }} />}
+    {!prefill && <form className="toolbar-popover-form queue-prompt-form" onSubmit={(event) => { event.preventDefault(); add(text); }}>
       <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => submitOnEnter(event, () => add(text))} placeholder="Prompt to queue (Enter adds, Shift+Enter new line)" aria-label="Prompt to queue" />
       <button type="submit" disabled={!text.trim()}>Add</button>
-    </form>
+    </form>}
   </div>;
+}
+
+function PresetQueueDraft({ prefill, onAdd, onCancel }: {
+  prefill: { text: string };
+  onAdd: (value: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(prefill.text);
+  const inputId = useId();
+  return <form className="queue-edit" onSubmit={(event) => { event.preventDefault(); if (text.trim()) onAdd(text); }}>
+    <label className="toolbar-popover-note" htmlFor={inputId}>Edit this preset before adding it to the queue.</label>
+    <textarea id={inputId} rows={3} autoFocus value={text} onChange={(event) => setText(event.target.value)} />
+    <div className="queue-edit-actions"><button type="submit" disabled={!text.trim()}>Add</button><button type="button" onClick={onCancel}>Cancel</button></div>
+  </form>;
 }

@@ -718,9 +718,12 @@ changes require a restart. GSD activity and interruption were verified live.
 Terminal toolbar for running sessions: **Prompts**, **Commands**, **Model**,
 **Compact**, **Interrupt**; plus a command palette (Ctrl+Shift+P) and shortcuts
 Ctrl+1..9 (Nth session tab), Ctrl+Tab / Ctrl+Shift+Tab (cycle Home and tabs).
-Prompt presets come from `~/.tau_shell/prompts.yaml` plus an optional
-`presets:` list in the session YAML
-([`18-yaml-schema.md`](18-yaml-schema.md)).
+Desktop prompt presets come from `~/.tau_shell/prompts.yaml`, optional session
+YAML `presets:`, and the skill library. The desktop menu groups library
+entries by domain, shows descriptions, and offers an insert-only starter for
+a managed skill attached at launch when it has no visible preset. The phone
+preset endpoint is unchanged. See the [preset schema](18-yaml-schema.md#prompt-presets)
+and [grouped presets plan](29-prompt-presets-plan.md).
 
 Evidence (Copilot CLI 1.0.104, real ConPTY, probe removed afterwards):
 text followed by a separate Enter after 150 ms was accepted and answered
@@ -737,7 +740,9 @@ be established, the text is only inserted. For toolbar and palette commands,
 a nonempty composer draft receives
 the action appended but is not submitted; with an empty composer, TauShell
 submits it unless the harness shows a permission or input prompt (the idle
-signal is no longer required; presets always submit). OpenCode model switching
+signal is not required). Desktop presets with `submit: false` insert only;
+multiline and tabbed insert-only presets require bracketed paste to avoid
+submitting text accidentally. OpenCode model switching
 uses the manifest `model_picker` (`/models`, search text, Enter); the picker
 switch was verified live for all five listed entries (see the backlog). OpenCode drafts are read from its indented input box (bottom border `╹▀`), checked by feeding captured raw output to a headless xterm: empty placeholder reads empty, typed text reads as a draft, so auto-send does not land over unsent text. Conversation-time screens were not re-captured. The shared send-planning behavior has focused frontend tests.
 

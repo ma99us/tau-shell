@@ -14,7 +14,8 @@ import { theme } from "./theme/theme";
 import { combineSignal, composeInjection, controlSendPlan, freshLogState, planSend, promptKind, readDraft, readHarnessSignal } from "./attention";
 import { SessionUsage, formatTokens, formatUSD, hasUsage, usageTooltip } from "./usage";
 import { HarnessIcon } from "./harnessIcons";
-import { HarnessToolbar, InterruptButton, sendNotice } from "./harnessActions";
+import { HarnessToolbar, InterruptButton, sendNotice, type SendFn } from "./harnessActions";
+import { preparePresetInsertion } from "./presetMenuModel";
 import { VoiceButton } from "./voiceButton";
 import type { QueueHooks } from "./promptQueue";
 import { enqueuePrompt } from "./promptQueue";
@@ -135,7 +136,7 @@ export function queueTypedPrompt(session: Session, notify: (message: string) => 
 
 // Harness widgets type into the terminal through xterm so input accounting matches real typing.
 // What the harness shows decides whether text is submitted, only inserted, or refused.
-export function sendToSession(session: Session, text: string, submit: boolean, label: string, notify: (message: string) => void, fail: (message: string) => void, pickerEntry?: string) {
+export function sendToSession(session: Session, text: string, submit: boolean, label: string, notify: (message: string) => void, fail: (message: string) => void, pickerEntry?: string, insertVerbatim = false) {
   const terminal = terminalInstances.get(session.id);
   if (!terminal || !session.runningHere) {
     fail(`${session.name} is not running, so nothing was sent.`);
@@ -151,8 +152,13 @@ export function sendToSession(session: Session, text: string, submit: boolean, l
     fail("Clear the prompt first: the model picker needs an empty input.");
     return;
   }
-  const injected = composeInjection(draft, text, plan === "submit");
-  if (injected.includes("\n")) terminal.paste(injected);
+  const prepared = insertVerbatim ? preparePresetInsertion(text, terminal.modes.bracketedPasteMode) : null;
+  if (prepared?.error) {
+    fail(prepared.error);
+    return;
+  }
+  const injected = composeInjection(draft, prepared?.text ?? text, plan === "submit", !insertVerbatim);
+  if (prepared?.paste || injected.includes("\n")) terminal.paste(injected);
   else terminal.input(injected, true);
   // Enter goes separately so the harness has finished handling the pasted text.
   if (plan === "submit") window.setTimeout(() => terminal.input("\r", true), 150);
@@ -267,7 +273,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
   visible: boolean;
   busy: boolean;
   harness?: { widgets: HarnessWidgets; modelSupported: boolean };
-  onSend?: (text: string, submit: boolean, label: string) => void;
+  onSend?: SendFn;
   onNotice?: (message: string) => void;
   // This session's toasts, shown between the toolbar and the terminal.
   toasts?: ReactNode;

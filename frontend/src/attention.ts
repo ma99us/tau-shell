@@ -208,7 +208,7 @@ export function readDraft(terminal: Terminal): string {
 // Joins text we inject with what the user already typed: separate it from the
 // draft by ". " when needed, and leave ". " after an insert-only prompt so the
 // user can keep typing. Slash and shell commands are passed through untouched.
-export function composeInjection(draft: string, text: string, submit: boolean): string {
+export function composeInjection(draft: string, text: string, submit: boolean, completeSentence = true): string {
   if (/^\s*[/!]/.test(text)) {
     if (!draft.trim()) return text;
     return `${draft}${/\s$/.test(draft) ? "" : " "}${text}`;
@@ -219,7 +219,7 @@ export function composeInjection(draft: string, text: string, submit: boolean): 
     const punctuation = sentenceEnd.test(draft.trimEnd()) || endsWithSpace ? "" : ".";
     out = `${punctuation}${endsWithSpace ? "" : " "}${out}`;
   }
-  if (!submit) {
+  if (!submit && completeSentence) {
     const body = out.trimEnd();
     out = `${body}${sentenceEnd.test(body) ? "" : "."} `;
   }

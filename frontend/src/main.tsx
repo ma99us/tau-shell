@@ -12,6 +12,7 @@ import { moveId } from "./order";
 import { appearanceNow, initAppearance, saveAppearance, setAppearance, useAppearance } from "./theme/appearance";
 import { clampFontScale, fontScale, parseAppearance, themeChoices } from "./theme/appearanceModel";
 import { CommandPalette, PaletteItem } from "./harnessActions";
+import { activatePreset } from "./presetMenuModel";
 import { GearIcon, HomeIcon } from "./harnessIcons";
 import { hasActivityReader, isHarness, setHarnesses } from "./harnesses";
 import appIcon from "./assets/appicon.png";
@@ -603,10 +604,10 @@ function App() {
   };
   const toastTtl = 6000;
   const notifySession = (sessionId: string, message: string) => toasts.notify(sessionId, "info", message, { ttl: toastTtl });
-  const sendFor = (session: Session) => (text: string, submit: boolean, label: string, pickerEntry?: string) =>
+  const sendFor = (session: Session) => (text: string, submit: boolean, label: string, pickerEntry?: string, insertVerbatim?: boolean) =>
     sendToSession(session, text, submit, label,
       (message) => notifySession(session.id, message),
-      (message) => toasts.notify(session.id, "error", message, { ttl: toastTtl }), pickerEntry);
+      (message) => toasts.notify(session.id, "error", message, { ttl: toastTtl }), pickerEntry, insertVerbatim);
 
   const openPalette = async () => {
     const items: PaletteItem[] = [
@@ -631,8 +632,8 @@ function App() {
     if (active && harness) {
       const send = sendFor(active);
       try {
-        (await app().GetPresets(active.id) ?? []).forEach((preset) =>
-          items.push({ id: `preset:${active.id}:${preset.name}`, group: "Prompt", label: preset.name, hint: preset.text.slice(0, 60), run: () => send(preset.text, true, `"${preset.name}"`) }));
+        (await app().GetPresetMenu(active.id)).entries.forEach((preset) =>
+          items.push({ id: `preset:${active.id}:${preset.id}`, group: `Prompt: ${preset.group}`, label: preset.name, hint: preset.description ?? preset.text.slice(0, 60), run: () => activatePreset(preset, send) }));
       } catch (err) {
         showError("ui.presets", err);
       }

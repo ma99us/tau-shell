@@ -218,6 +218,11 @@ never for body text or inside buttons.
   outside, Esc, and optionally window blur or resize. A context menu inside
   another menu handles Esc itself, so only the inner menu closes. The toolbar
   menus do not close on blur, so a queue draft survives Alt+Tab.
+- **Prompt presets:** the popover uses a non-modal dialog with collapsible
+  groups, one-line descriptions and a hover/focus preview. More than eight
+  entries show a filter. Up/Down selects a result, Enter activates it, and
+  Ctrl+Enter queues it or opens a draft for an **Edit first** item. Esc first
+  clears the filter, then closes the popover.
 - **Closing TauShell:** after the confirmation, a progress popup lists each
   session as it stops. Force-stopped sessions stay listed for a few seconds
   before the window closes. If closing fails, the popup turns into "Unable to

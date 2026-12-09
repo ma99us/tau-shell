@@ -93,6 +93,7 @@ it.
 version: 1
 presets:
   - name: Review uncommitted changes
+    description: Find bugs in the current changes before committing.
     text: "Review the uncommitted changes in {project} on branch {branch}."
     tools: [claude-code, copilot-cli]   # optional; default is all harnesses
     submit: true                        # optional; false = insert only
@@ -103,8 +104,15 @@ entries are appended after the global ones and replace a global preset with the
 same name. Variables: `{project}` (working-directory name), `{dir}`,
 `{session}` (session name), `{branch}` (current git branch, empty outside a
 repository), `{date}` (YYYY-MM-DD). Unknown `{name}` tokens are left as written.
-Do not put secrets in presets. Presets are always submitted when the composer is
-empty and the harness is not waiting for input; `submit` is no longer used. See the current
+Do not put secrets in presets. In the desktop menu and command palette,
+`submit` defaults to `true`, which requests submission when the composer is
+empty and the harness is not waiting for input. Use `submit: false` to insert
+without pressing Enter. Choosing Queue for an insert-only item opens an editable
+draft and adds nothing until you select Add. `description` is optional; a
+skill-linked item can fall back to the skill's description. Global and session
+presets both appear under **My prompts**. Only cookbook templates use a preset
+`group` field; cookbook skill groups come from the [library manifest](05-plugin-system.md#skill-library).
+See the current
 [widget delivery notes](21-engineering-handoff.md#harness-widgets-implemented).
 The [V1 UI design](../v1/08-UI-Design.md#10-harness-widgets) is historical
 context.

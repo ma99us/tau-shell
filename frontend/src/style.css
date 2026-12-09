@@ -1969,6 +1969,97 @@ h3 {
   color: var(--text-10);
 }
 
+.preset-popover {
+  width: min(320px, calc(100vw - 50px));
+  overflow: hidden;
+}
+
+.preset-results {
+  min-height: 0;
+  overflow: auto;
+}
+
+.preset-group {
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.preset-group-toggle,
+.preset-row {
+  display: block;
+  width: 100%;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--radius-5);
+  background: transparent;
+  color: var(--text-3);
+  text-align: left;
+  font-size: var(--fs-12);
+}
+
+.preset-group-toggle {
+  font-weight: 600;
+}
+
+.preset-group-toggle span {
+  display: inline-block;
+  width: 1em;
+}
+
+.preset-group-toggle:not(:disabled):hover,
+.preset-row:hover,
+.preset-row.preset-highlighted {
+  background: var(--bg-control-hover);
+}
+
+.preset-row-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.preset-row-heading > span,
+.preset-description {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-row-heading > small {
+  flex: none;
+}
+
+.preset-filter-status {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.preset-hint {
+  position: fixed;
+  z-index: 29;
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 8px));
+  padding: 8px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-8);
+  background: var(--bg-raised);
+  color: var(--text-3);
+  font-size: var(--fs-12);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.preset-hint-text {
+  margin-top: 6px;
+  color: var(--text-8);
+  white-space: pre-wrap;
+}
+
 .toolbar-popover hr {
   width: 100%;
   margin: 4px 0;

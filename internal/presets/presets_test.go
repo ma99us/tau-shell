@@ -68,6 +68,40 @@ func TestMergeSessionOverridesGlobal(t *testing.T) {
 	}
 }
 
+func TestBuildMenuLayersGroupsAndSkillEntries(t *testing.T) {
+	no := false
+	source := []Preset{
+		{Name: "Plan", Skill: "planner", Text: "Plan {session}", Submit: &no},
+		{Name: "Find", Group: "Templates", Text: "Find <bug>", Description: "Find   the cause"},
+		{Name: "Other template", Text: "Try something"},
+		{Name: "Missing", Skill: "unattached", Text: "Run"},
+	}
+	skills := []MenuSkill{
+		{Name: "planner", Group: "Planning", Description: "Make a plan", Attached: true},
+		{Name: "tracker", Group: "Jira flows", Description: "Track issues", Attached: true},
+		{Name: "shadow", Group: "Planning", Attached: true},
+		{Name: "unattached", Group: "Planning"},
+	}
+	menu := BuildMenu(context.Background(), source,
+		[]Preset{{Name: "Shadow", Group: "Planning", Text: "Global"}},
+		[]Preset{{Name: "shadow", Text: "Session override"}},
+		Context{Session: "Work", Skills: map[string]bool{"planner": true, "tracker": true}},
+		[]string{"Jira flows", "Planning", "Templates"}, skills)
+	if want := []string{"My prompts", "Jira flows", "Planning", "Templates", "Other"}; !reflect.DeepEqual(menu.Groups, want) {
+		t.Fatalf("groups = %v, want %v", menu.Groups, want)
+	}
+	if len(menu.Entries) != 5 {
+		t.Fatalf("entries = %+v", menu.Entries)
+	}
+	local, generated, linked, template := menu.Entries[0], menu.Entries[1], menu.Entries[2], menu.Entries[3]
+	if local.Kind != "local" || local.Text != "Session override" || !local.Submit ||
+		generated.Kind != "skill-entry" || generated.Submit || generated.Text != "Use the tracker skill to " ||
+		linked.Kind != "skill" || linked.Description != "Make a plan" || linked.Submit || linked.Text != "Plan Work" ||
+		template.Description != "Find the cause" {
+		t.Fatalf("entries = %+v", menu.Entries)
+	}
+}
+
 func TestParseGitStatus(t *testing.T) {
 	clean := ParseGitStatus("# branch.oid abc\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +2 -1\n")
 	if clean.Branch != "main" || clean.Dirty || clean.Ahead != 2 || clean.Behind != 1 {

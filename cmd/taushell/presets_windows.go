@@ -59,6 +59,36 @@ func (application *App) GetPresets(sessionID string) (resolved []presets.Resolve
 	}), nil
 }
 
+// GetPresetMenu is the desktop view; the phone preset endpoint retains its
+// existing list and behavior.
+func (application *App) GetPresetMenu(sessionID string) (menu presets.Menu, err error) {
+	defer func() {
+		if err != nil {
+			diagnostics.Error("load prompt preset menu failed", err, "session_id", sessionID)
+		}
+	}()
+	config, err := session.FindConfig(application.configDirectory, sessionID)
+	if err != nil {
+		return menu, err
+	}
+	global, err := presets.Load(application.presetsPath())
+	if err != nil {
+		return menu, err
+	}
+	values := presets.Context{Tool: string(config.Tool), Session: config.Name, WorkingDir: config.WorkingDir}
+	var source []presets.Preset
+	var order []string
+	var skills []presets.MenuSkill
+	if application.skills != nil {
+		var attached []string
+		if application.manager != nil && config.SkillsEnabled() {
+			attached = application.manager.AttachedSkills(sessionID)
+		}
+		source, order, skills, values.Skills = application.skills.PromptMenu(values.Tool, attached)
+	}
+	return presets.BuildMenu(gitContext(config), source, global, config.Presets, values, order, skills), nil
+}
+
 // CommandItem is one entry of the Commands menu.
 type CommandItem struct {
 	Label  string `json:"label"`

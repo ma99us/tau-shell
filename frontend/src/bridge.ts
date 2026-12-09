@@ -152,12 +152,19 @@ export type SecretInfo = { name: string; usedBy: string[]; missing: boolean };
 export type Conversation = { harnessSessionId: string; title: string; model: string; firstDay: string; lastDay: string; tokens: number; usd: number; unpriced: boolean; current: boolean; unavailable: string };
 
 export type ResolvedPreset = {
+  id: string;
+  group: string;
+  description?: string;
+  kind: "local" | "skill" | "template" | "skill-entry";
+  skill?: string;
   name: string;
   text: string;
   submit: boolean;
   remote?: boolean;
   unknown?: string[];
 };
+
+export type PresetMenuData = { entries: ResolvedPreset[]; groups: string[] };
 
 export type InstallResult = {
   outcome: "installed" | "cancelled" | "winget-unavailable" | "npm-unavailable" | "prerequisite-required" | "blocked" | "failed";
@@ -304,7 +311,7 @@ type WailsApp = {
   GetSystemStatus(): Promise<SystemStatus>;
   InstallTool(id: string): Promise<InstallResult>;
   OpenToolSetupPage(id: string): Promise<void>;
-  GetPresets(sessionId: string): Promise<ResolvedPreset[] | null>;
+  GetPresetMenu(sessionId: string): Promise<PresetMenuData>;
   GetCommands(sessionId: string): Promise<CommandItem[] | null>;
   OpenCommandsFile(): Promise<void>;
   OpenPresetsFile(): Promise<void>;

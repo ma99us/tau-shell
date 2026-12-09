@@ -40,6 +40,8 @@ func (manager *closeTestManager) HarnessModel(context.Context, string) (string, 
 	return "", nil
 }
 
+func (manager *closeTestManager) AttachedSkills(string) []string { return nil }
+
 func (manager *closeTestManager) HarnessActivity(context.Context, string) (string, error) {
 	return "", nil
 }

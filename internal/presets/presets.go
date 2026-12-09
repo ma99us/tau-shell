@@ -29,6 +29,7 @@ const exampleFile = `# TauShell prompt presets. Edit freely; TauShell never over
 version: 1
 presets:
   - name: Review uncommitted changes
+    description: Find bugs in the current working changes before committing.
     text: "Review the uncommitted changes in {project} on branch {branch} and list any bugs."
   - name: Explain this project
     text: "Give me a short overview of {project}: purpose, layout, and how to build and test it."
@@ -38,10 +39,12 @@ presets:
 
 // Preset is one saved prompt. Submit defaults to true when omitted.
 type Preset struct {
-	Name   string   `yaml:"name"`
-	Text   string   `yaml:"text"`
-	Tools  []string `yaml:"tools,omitempty"`
-	Submit *bool    `yaml:"submit,omitempty"`
+	Name        string   `yaml:"name"`
+	Text        string   `yaml:"text"`
+	Tools       []string `yaml:"tools,omitempty"`
+	Submit      *bool    `yaml:"submit,omitempty"`
+	Group       string   `yaml:"group,omitempty"`
+	Description string   `yaml:"description,omitempty"`
 	// Skill hides the preset unless that skill is available to the session.
 	Skill string `yaml:"skill,omitempty"`
 	// Remote marks presets imported from the skills library, not written locally.
@@ -56,6 +59,106 @@ type Resolved struct {
 	Remote bool   `json:"remote,omitempty"`
 	// Unknown lists variables that were left as written.
 	Unknown []string `json:"unknown,omitempty"`
+}
+
+type MenuEntry struct {
+	Resolved
+	ID          string `json:"id"`
+	Group       string `json:"group"`
+	Description string `json:"description,omitempty"`
+	Kind        string `json:"kind"`
+	Skill       string `json:"skill,omitempty"`
+}
+
+type Menu struct {
+	Entries []MenuEntry `json:"entries"`
+	Groups  []string    `json:"groups"`
+}
+
+type MenuSkill struct {
+	Name        string
+	Group       string
+	Description string
+	Attached    bool
+}
+
+const myPrompts = "My prompts"
+const otherPrompts = "Other"
+
+// BuildMenu receives the original preset layers so presentation metadata never
+// changes which preset wins or how its text is resolved.
+func BuildMenu(ctx context.Context, source, global, session []Preset, values Context, groupOrder []string, skills []MenuSkill) Menu {
+	source = append([]Preset(nil), source...)
+	for i := range source {
+		source[i].Remote = true
+	}
+	layered := Merge(Merge(source, global), session)
+	byName := make(map[string]Preset, len(layered))
+	for _, p := range layered {
+		byName[p.Name] = p
+	}
+	bySkill := make(map[string]MenuSkill, len(skills))
+	for _, skill := range skills {
+		bySkill[skill.Name] = skill
+	}
+	byGroup := map[string][]MenuEntry{}
+	menu := Menu{Entries: []MenuEntry{}, Groups: []string{}}
+	groups := []string{myPrompts}
+	seenGroups := map[string]bool{myPrompts: true, otherPrompts: true}
+	addGroup := func(group string) {
+		if !seenGroups[group] {
+			groups = append(groups, group)
+			seenGroups[group] = true
+		}
+	}
+	for _, group := range groupOrder {
+		addGroup(group)
+	}
+	add := func(row MenuEntry) {
+		if row.Group == "" || (row.Kind != "local" && row.Group == myPrompts) {
+			row.Group = otherPrompts
+		}
+		addGroup(row.Group)
+		row.ID = row.Kind + ":" + strconv.Itoa(len(row.Group)) + ":" + row.Group + ":" + row.Name
+		hint := []rune(strings.Join(strings.Fields(row.Description), " "))
+		if len(hint) > 200 {
+			hint = append(hint[:197], '.', '.', '.')
+		}
+		row.Description = string(hint)
+		byGroup[row.Group] = append(byGroup[row.Group], row)
+	}
+	covered, usedNames := map[string]bool{}, map[string]bool{}
+	for _, resolved := range Resolve(ctx, layered, values) {
+		p := byName[resolved.Name]
+		row := MenuEntry{Resolved: resolved, Group: myPrompts, Kind: "local", Description: p.Description, Skill: p.Skill}
+		skill := bySkill[p.Skill]
+		if p.Remote {
+			if p.Skill != "" {
+				row.Kind, row.Group = "skill", skill.Group
+			} else {
+				row.Kind, row.Group = "template", p.Group
+			}
+		}
+		if strings.TrimSpace(row.Description) == "" {
+			row.Description = skill.Description
+		}
+		add(row)
+		covered[p.Skill], usedNames[strings.ToLower(strings.TrimSpace(p.Name))] = true, true
+	}
+	for _, skill := range skills {
+		if !skill.Attached || covered[skill.Name] || usedNames[skill.Name] {
+			continue
+		}
+		add(MenuEntry{Resolved: Resolved{Name: skill.Name, Text: "Use the " + skill.Name + " skill to ", Remote: true},
+			Group: skill.Group, Kind: "skill-entry", Skill: skill.Name, Description: skill.Description})
+	}
+	for _, group := range append(groups, otherPrompts) {
+		if rows := byGroup[group]; len(rows) != 0 {
+			menu.Groups = append(menu.Groups, group)
+			menu.Entries = append(menu.Entries, rows...)
+		}
+	}
+	return menu
 }
 
 type file struct {

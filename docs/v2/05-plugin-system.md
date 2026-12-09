@@ -90,8 +90,8 @@ Model menu additionally requires the `--model` capability probe. These are
 keystrokes typed into the harness, not a harness-confirmed action. If the
 composer is empty, TauShell submits the action (unless the harness is waiting
 for input); if it already contains a draft, TauShell appends the action and
-leaves it unsent for the user to review. Prompt presets always request
-submission, so the per-preset `submit` flag no longer applies. A harness without
+leaves it unsent for the user to review. Desktop prompt presets with
+`submit: false` only insert text for editing. A harness without
 `/model <id>` (OpenCode) declares `model_picker` (the picker command, here
 `/models`); each `models` entry is then typed into the picker search box and
 confirmed with Enter (and a second Enter that accepts the default reasoning variant when the model has variants), and only with an empty composer. The
@@ -108,11 +108,24 @@ widgets.
 `internal/skills` provides one harness-neutral skill library. Sources, first
 match wins: local folders (`skills.local_sources`), the applied GitHub snapshot
 (`skills.repo`, default the ai-cookbook repo; its `tau-shell.yaml` lists the
-exposed skills and prompt presets, each preset gated by `skill:`), then the
+exposed skills and prompt presets, with optional `skill:` gating), then the
 bundled snapshot (`internal/skills/bundled`, refreshed with
 `scripts/sync-cookbook-skills.ps1`). Skills the user already has personally
 (Claude `~/.claude/skills`, Copilot `~/.copilot/skills`, `~/.agents/skills`) are
 left out so the personal copy wins.
+
+For desktop prompt groups, the manifest can declare `groups:` as an ordered
+mapping from domain names to skill IDs, for example `Jira flows: [jira-flow,
+jira-to-pr]`. A source can place a skill in only one group. The highest
+priority source that assigns a skill wins. An unlinked preset can set its own
+`group:` (use an empty list in `groups:` to set its section order) and presets
+can supply a short `description:`. Ungrouped cookbook entries go in **Other**.
+If an older applied snapshot has an identical bundled prompt, TauShell fills
+in missing display metadata from the bundled copy without changing delivery.
+Unknown top-level keys and references to unknown skills produce source
+warnings; invalid group definitions invalidate the source. Older TauShell
+versions reject these new keys, so update TauShell before applying a cookbook
+snapshot that uses them.
 
 At launch and resume the session manager asks the library for a content-hashed
 plugin folder (`.claude-plugin/plugin.json`, `plugin.json`, `skills/<name>`) and

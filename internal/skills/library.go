@@ -237,6 +237,8 @@ func (l *Library) Status() Status {
 	for _, source := range sources {
 		status.Warnings = append(status.Warnings, source.Warnings...)
 	}
+	_, _, warnings := mergeGroups(sources, Merge(sources))
+	status.Warnings = append(status.Warnings, warnings...)
 	return status
 }
 
@@ -307,11 +309,100 @@ func (l *Library) Presets() []presets.Preset {
 	if !l.config.Enabled {
 		return nil
 	}
+	return mergePresets(l.sources())
+}
+
+func mergePresets(sources []Loaded) []presets.Preset {
 	var merged []presets.Preset
-	for _, source := range l.sources() {
+	for _, source := range sources {
 		merged = presets.Merge(source.Presets, merged)
 	}
 	return merged
+}
+
+func menuPresets(sources []Loaded) []presets.Preset {
+	merged := mergePresets(sources)
+	// Older applied snapshots may have the same prompt without its display
+	// metadata. Only inherit metadata for matching bundled prompt content.
+	bundled := map[string]presets.Preset{}
+	for _, source := range sources {
+		if source.Kind == SourceBundled {
+			for _, preset := range source.Presets {
+				bundled[preset.Name] = preset
+			}
+		}
+	}
+	for i := range merged {
+		preset := &merged[i]
+		base, ok := bundled[preset.Name]
+		if !ok || preset.Text != base.Text || preset.Skill != base.Skill {
+			continue
+		}
+		if preset.Group == "" {
+			preset.Group = base.Group
+		}
+		if preset.Description == "" {
+			preset.Description = base.Description
+		}
+	}
+	return merged
+}
+
+func mergeGroups(sources []Loaded, skills []Skill) (order []string, assigned map[string]string, warnings []string) {
+	known := map[string]bool{}
+	for _, skill := range skills {
+		known[skill.Name] = true
+	}
+	assigned, seen := map[string]string{}, map[string]bool{}
+	for _, source := range sources {
+		for _, group := range source.Groups {
+			if !seen[group.Name] {
+				order = append(order, group.Name)
+				seen[group.Name] = true
+			}
+			for _, name := range group.Skills {
+				if !known[name] {
+					warnings = append(warnings, fmt.Sprintf("%s: group %q refers to unknown skill %q", source.Label, group.Name, name))
+				} else if assigned[name] == "" {
+					assigned[name] = group.Name
+				}
+			}
+		}
+	}
+	return order, assigned, warnings
+}
+
+// PromptMenu reads one set of sources for both the skill metadata and presets.
+// Only managed skills attached to this launch are offered as generated actions.
+func (l *Library) PromptMenu(harness string, attached []string) ([]presets.Preset, []string, []presets.MenuSkill, map[string]bool) {
+	available := PersonalNames(l.personal[harness])
+	if !l.config.Enabled {
+		return nil, nil, nil, available
+	}
+	sources := l.sources()
+	skills := Merge(sources)
+	order, assigned, _ := mergeGroups(sources, skills)
+	l.mu.Lock()
+	disabled := l.disabledSet()
+	l.mu.Unlock()
+	launched := map[string]bool{}
+	for _, name := range attached {
+		launched[name] = true
+	}
+	var entries []presets.MenuSkill
+	for _, skill := range skills {
+		personal := available[skill.Name]
+		if !personal && (!launched[skill.Name] || disabled[skill.Name]) {
+			continue
+		}
+		entry := presets.MenuSkill{Name: skill.Name, Group: assigned[skill.Name], Attached: !personal}
+		if !personal {
+			entry.Description = skill.Description
+		}
+		available[skill.Name] = true
+		entries = append(entries, entry)
+	}
+	return menuPresets(sources), order, entries, available
 }
 
 // Prepare materializes the enabled skills for a harness and returns the

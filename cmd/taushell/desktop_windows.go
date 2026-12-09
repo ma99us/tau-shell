@@ -99,6 +99,7 @@ type App struct {
 }
 
 type desktopSessionManager interface {
+	AttachedSkills(string) []string
 	List(context.Context) ([]sessionhost.Snapshot, error)
 	HarnessModel(context.Context, string) (string, error)
 	HarnessActivity(context.Context, string) (string, error)
