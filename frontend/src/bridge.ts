@@ -181,9 +181,11 @@ export type ToolUpdate = {
 };
 
 export type ShutdownProgress = {
-  phase: "stopping" | "done";
-  sessions: { name: string; state: "stopping" | "stopped" | "force-stopped" }[];
+  phase: "stopping" | "done" | "failed";
+  sessions: { name: string; state: "stopping" | "stopped" | "force-stopped" | "failed" }[];
   elapsedSeconds: number;
+  // Why closing failed; set only when phase is "failed".
+  error?: string;
 };
 
 export type SystemStatus = {
@@ -267,6 +269,7 @@ export type MobileStatus = {
   pendingName?: string;
   devices: PhoneDevice[];
   audit: ControlAuditEntry[];
+  settingsError?: string;
 };
 
 export type MobileInterface = { name: string; address: string };
@@ -317,12 +320,9 @@ type WailsApp = {
   GetSessionTemplate(tool: string): Promise<SessionTemplate>;
   GetHarnesses(): Promise<{ harnesses: HarnessInfo[]; errors: HarnessLoadError[] }>;
   ConfirmHarness(id: string): Promise<void>;
-  PreviewSessionLaunch(tool: string, launchArgs: string[]): Promise<LaunchPreview>;
-  CreateSession(name: string, tool: string, workingDir: string, launchArgs: string[]): Promise<Session>;
   CreateSessionIn(runtime: string, distro: string, name: string, tool: string, workingDir: string, launchArgs: string[]): Promise<Session>;
   PreviewSessionLaunchIn(runtime: string, distro: string, tool: string, launchArgs: string[]): Promise<LaunchPreview>;
   PreviewSessionYAMLIn(runtime: string, distro: string, name: string, tool: string, workingDir: string, launchArgs: string[]): Promise<string>;
-  PreviewSessionYAML(name: string, tool: string, workingDir: string, launchArgs: string[]): Promise<string>;
   CreateSessionFromYAML(text: string): Promise<Session>;
   StartSession(id: string, columns: number, rows: number): Promise<Session>;
   RestoreSession(id: string, columns: number, rows: number): Promise<Session>;
@@ -354,7 +354,6 @@ type WailsApp = {
   GetToolUpdates(): Promise<Record<string, ToolUpdate>>;
   CheckToolUpdates(): Promise<Record<string, ToolUpdate>>;
   UpdateTool(id: string): Promise<InstallResult>;
-  GetGitBranch(sessionId: string): Promise<string>;
   GetGitStatus(sessionId: string): Promise<GitStatus | null>;
   PlanWorktree(runtime: string, distro: string, dir: string, sessionName: string): Promise<WorktreePlan>;
   ListWorktrees(runtime: string, distro: string, dir: string): Promise<WorktreeEntry[]>;

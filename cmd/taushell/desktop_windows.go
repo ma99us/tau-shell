@@ -991,40 +991,43 @@ func (application *App) confirmShutdown(ctx context.Context) bool {
 	}
 	stopCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
+	// When the window shows the shutdown popup, failures are reported there
+	// instead of in further dialogs; otherwise native dialogs are the fallback.
+	inPopup := application.shutdownProgressVisible()
 	finishProgress := application.trackShutdownProgress(active)
-	var finishProgressOnce sync.Once
-	finish := func() { finishProgressOnce.Do(finishProgress) }
-	defer finish()
-	stopErr := application.manager.StopAll(stopCtx)
-	finish()
-	if stopErr != nil {
-		diagnostics.Error("stop sessions for shutdown failed", stopErr)
+	finished := false
+	finish := func(phase, message string) {
+		if !finished {
+			finished = true
+			finishProgress(phase, message)
+		}
+	}
+	defer finish("failed", "TauShell could not finish closing. See the diagnostics log.")
+	fail := func(title, message string) bool {
+		finish("failed", message)
+		if inPopup {
+			return true
+		}
 		_, dialogErr := application.messageDialog(ctx, runtime.MessageDialogOptions{
 			Type:    runtime.ErrorDialog,
-			Title:   "Unable to stop all sessions",
-			Message: stopErr.Error(),
+			Title:   title,
+			Message: message,
 			Buttons: []string{"Keep TauShell open"},
 		})
 		if dialogErr != nil {
-			diagnostics.Error("report session shutdown failure failed", dialogErr)
-			fmt.Fprintf(os.Stderr, "taushell: report session shutdown failure: %v\n", dialogErr)
+			diagnostics.Error("report shutdown failure failed", dialogErr, "title", title)
+			fmt.Fprintf(os.Stderr, "taushell: report shutdown failure %q: %v\n", title, dialogErr)
 		}
 		return true
+	}
+	if stopErr := application.manager.StopAll(stopCtx); stopErr != nil {
+		diagnostics.Error("stop sessions for shutdown failed", stopErr)
+		return fail("Unable to stop all sessions", stopErr.Error())
 	}
 	stopped, err := application.manager.List(ctx)
 	if err != nil {
 		diagnostics.Error("verify stopped sessions failed", err)
-		_, dialogErr := application.messageDialog(ctx, runtime.MessageDialogOptions{
-			Type:    runtime.ErrorDialog,
-			Title:   "Unable to verify stopped sessions",
-			Message: err.Error(),
-			Buttons: []string{"Keep TauShell open"},
-		})
-		if dialogErr != nil {
-			diagnostics.Error("report stopped-session verification failure failed", dialogErr)
-			fmt.Fprintf(os.Stderr, "taushell: report stopped-session verification failure: %v\n", dialogErr)
-		}
-		return true
+		return fail("Unable to verify stopped sessions", err.Error())
 	}
 	forced := make([]string, 0)
 	stillRunning := make([]string, 0)
@@ -1037,21 +1040,19 @@ func (application *App) confirmShutdown(ctx context.Context) bool {
 	}
 	if len(stillRunning) > 0 {
 		diagnostics.Error("sessions remain running after shutdown", errors.New("some session processes remain active"), "count", len(stillRunning))
-		_, dialogErr := application.messageDialog(ctx, runtime.MessageDialogOptions{
-			Type:    runtime.ErrorDialog,
-			Title:   "Some sessions are still running",
-			Message: fmt.Sprintf("TauShell could not verify that these sessions stopped:\n\n%s", strings.Join(stillRunning, "\n")),
-			Buttons: []string{"Keep TauShell open"},
-		})
-		if dialogErr != nil {
-			diagnostics.Error("report sessions still running failed", dialogErr)
-			fmt.Fprintf(os.Stderr, "taushell: report sessions still running after shutdown: %v\n", dialogErr)
-		}
-		return true
+		return fail("Some sessions are still running", fmt.Sprintf("TauShell could not verify that these sessions stopped:\n\n%s", strings.Join(stillRunning, "\n")))
 	}
-	return application.reportForcedShutdowns(ctx, forced)
+	finish("done", "")
+	if !inPopup {
+		return application.reportForcedShutdowns(ctx, forced)
+	}
+	if len(forced) > 0 {
+		// The popup marks these rows force-stopped; hold it briefly so they can be read.
+		diagnostics.Warn("sessions required force termination", errors.New("graceful interruption did not stop all session processes"), "count", len(forced))
+		time.Sleep(forcedShutdownHold)
+	}
+	return false
 }
-
 func (application *App) messageDialog(ctx context.Context, options runtime.MessageDialogOptions) (string, error) {
 	if application.showMessageDialog != nil {
 		return application.showMessageDialog(ctx, options)

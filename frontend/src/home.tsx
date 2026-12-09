@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useEscape } from "./useEscape";
+import { ConfirmDialog } from "./dialogs";
 import { app, AppUpdate, CodexQuota, CopilotQuota, InstallResult, Session, SkillsView, SystemStatus, ToolStatus, ToolUpdate, WSLAction, WSLStatus } from "./bridge";
 import { UsageSummary, hasUsage, monthTooltip, usageText } from "./usage";
 import { GearIcon, HarnessIcon, RuntimeIcon, ToolIcon } from "./harnessIcons";
@@ -49,7 +49,6 @@ export function Home({ sessions, workspaces, groupControls, loaded, autoResumeAl
 }) {
   const places = usePlaces(sessions.map((session) => session.id), true);
   const [freshSession, setFreshSession] = useState<Session | null>(null);
-  useEscape(() => setFreshSession(null), freshSession !== null);
   const [grouped, setGrouped] = useState(() => readGrouped(localStorage));
   const changeGrouped = (value: boolean) => {
     setGrouped(value);
@@ -244,11 +243,10 @@ export function Home({ sessions, workspaces, groupControls, loaded, autoResumeAl
       </div>
     </div>
     {updateOpen && appUpdate && <UpdateDialog update={appUpdate} onClose={() => setUpdateOpen(false)} onError={onError} />}
-    {freshSession && <div className="modal-backdrop"><div className="modal confirm-modal">
-      <div className="modal-heading"><div><p className="eyebrow">START FRESH</p><h2>Begin a new harness conversation?</h2></div></div>
+    {freshSession && <ConfirmDialog eyebrow="START FRESH" title="Begin a new harness conversation?" confirmLabel="Start fresh" confirmDisabled={busy}
+      onConfirm={() => { onLaunch(freshSession, "fresh"); setFreshSession(null); }} onCancel={() => setFreshSession(null)}>
       <p className="muted">This replaces the saved resume ID for <strong>{freshSession.name}</strong>. Its previous harness conversation will no longer be restored by TauShell.</p>
-      <div className="modal-actions"><button className="secondary-button" onClick={() => setFreshSession(null)}>Cancel</button><button className="primary-button" disabled={busy} onClick={() => { onLaunch(freshSession, "fresh"); setFreshSession(null); }}>Start fresh</button></div>
-    </div></div>}
+    </ConfirmDialog>}
     </>
   );
 }

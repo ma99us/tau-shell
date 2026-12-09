@@ -4,7 +4,9 @@
 architecture specification.
 **Audit snapshot:** 2026-10-31. **Follow-up:** Implementation updates through
 2026-11-01 are recorded below; revalidate remaining findings against the
-current checkout before acting.
+current checkout before acting. A later audit (2026-12-08, ARCH-001 to
+ARCH-008) is recorded in the
+[engineering handoff](21-engineering-handoff.md#architecture-audit-follow-ups-2026-12-08).
 
 This is the continuation handoff for
 [the read-only architecture audit](../../.github/skills/repository-governance/references/CODE-01-ARCHITECTURE-AUDIT.md).

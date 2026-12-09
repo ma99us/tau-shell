@@ -45,6 +45,8 @@ TauShell -> ConPTY -> wsl.exe -> AI harness inside a WSL2 distro (experimental)
   idle. It does not answer permission prompts or replace unsent text.
   Press Ctrl+Enter in the terminal to move the text you typed into the queue
   instead of sending it (not yet verified against each harness).
+  Right-click a saved prompt in the Prompts menu and choose Queue to add it to
+  the queue instead of sending it now.
   Queued prompts are saved locally and survive restarts; after a restart the queue stays paused until you press Send in the queue popup.
 - **Reusable skills from ai-cookbook.** Start with a bundled
   [ai-cookbook](https://github.com/mgerdov-igt/ai-cookbook) skill library,

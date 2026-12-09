@@ -45,6 +45,19 @@ func TestMobileStatusListsSerializeAsArrays(t *testing.T) {
 	}
 }
 
+func TestMobileStatusReportsUnreadableSettings(t *testing.T) {
+	status, err := mobileApp(t, "version: [\n").GetMobileStatus()
+	if err != nil {
+		t.Fatalf("an unreadable settings file must not hide the phone pane: %v", err)
+	}
+	if status.SettingsError == "" || status.Interface != "" {
+		t.Fatalf("status = %+v, want the settings error and no address", status)
+	}
+	if valid, _ := mobileApp(t, "version: 1\n").GetMobileStatus(); valid.SettingsError != "" {
+		t.Fatalf("valid settings reported an error: %q", valid.SettingsError)
+	}
+}
+
 func TestPhoneServerNeedsAnExplicitLocalInterface(t *testing.T) {
 	for name, settings := range map[string]string{
 		"no interface":  "version: 1\n",

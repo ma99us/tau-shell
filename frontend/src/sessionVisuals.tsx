@@ -1,5 +1,6 @@
 import { CSSProperties, useEffect, useRef } from "react";
 import { Session } from "./bridge";
+import { useDismiss } from "./useDismiss";
 import { theme } from "./theme/theme";
 import { Activity } from "./attention";
 import { inkOn, parseHex, sessionPalette, tintVars } from "./sessionColor";
@@ -66,24 +67,8 @@ export function SessionMenu({ x, y, session, onClose, onRename, onNotes, onDupli
   onColor: (color: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const closeOutside = (event: Event) => {
-      if (!(event.target instanceof Node && ref.current?.contains(event.target))) onClose();
-    };
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    window.addEventListener("mousedown", closeOutside, true);
-    window.addEventListener("keydown", closeOnEscape);
-    window.addEventListener("blur", onClose);
-    window.addEventListener("resize", onClose);
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    return () => {
-      window.removeEventListener("mousedown", closeOutside, true);
-      window.removeEventListener("keydown", closeOnEscape);
-      window.removeEventListener("blur", onClose);
-      window.removeEventListener("resize", onClose);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useDismiss(ref, onClose, true, { blur: true, resize: true });
+  useEffect(() => { ref.current?.querySelector<HTMLButtonElement>("button")?.focus(); }, []);
   return <div className="context-menu" role="menu" ref={ref} style={{ left: Math.min(x, window.innerWidth - 216), top: Math.min(y, window.innerHeight - 212) }}>
     <button role="menuitem" className="context-menu-item" onClick={onRename}>Rename...</button>
     <button role="menuitem" className="context-menu-item" onClick={onNotes}>Notes and tags...</button>

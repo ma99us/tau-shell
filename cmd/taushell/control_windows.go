@@ -201,6 +201,7 @@ func (application *App) controlSessions() control.Sessions {
 		Screen: application.requestScreen,
 		Stop: func(id string) error {
 			// A graceful stop can outlast the pipe timeout, so it runs on its own.
+			// StopSession logs its own failures to the diagnostics log.
 			go func() { _ = application.StopSession(id) }()
 			return nil
 		},

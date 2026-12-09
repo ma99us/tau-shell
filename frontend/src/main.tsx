@@ -1,5 +1,4 @@
 import { Component, DragEvent, ErrorInfo, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from "react";
-import { useEscape } from "./useEscape";
 import { createRoot } from "react-dom/client";
 import "@xterm/xterm/css/xterm.css";
 import { app, DialogRequest, InstallResult, Session, SessionEvent, ShutdownProgress, SkillsView, SystemStatus, ToolStatus, ToolUpdate, UpdateResult, WSLAction, WSLStatus } from "./bridge";
@@ -17,7 +16,8 @@ import { GearIcon, HomeIcon } from "./harnessIcons";
 import { hasActivityReader, isHarness, setHarnesses } from "./harnesses";
 import appIcon from "./assets/appicon.png";
 import { errorDetails, reportFrontendFailure, isStoppedSessionError } from "./errors";
-import { AppDialog, ShutdownPopup, RenameDialog } from "./dialogs";
+import { AppDialog, ConfirmDialog, ShutdownPopup, RenameDialog } from "./dialogs";
+import { forcedShutdownLingerMs, visibleShutdown } from "./shutdownProgress";
 import { NotesDialog } from "./sessionNotesView";
 import { sessionColorStyle, SessionMenu, statusLabel, StateIcon } from "./sessionVisuals";
 import { Home, SkillsActions, toolUsable, Setup } from "./home";
@@ -156,13 +156,16 @@ function App() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [closeRequest, setCloseRequest] = useState<Session | null>(null);
   const [deleteRequest, setDeleteRequest] = useState<Session | null>(null);
-  useEscape(() => setDeleteRequest(null), deleteRequest !== null);
-  useEscape(() => setCloseRequest(null), closeRequest !== null);
-  useEscape(() => setStopGroup(null), stopGroup !== null);
   const [worktreeChoice, setWorktreeChoice] = useState<WorktreeDeleteChoice>(noWorktreeChoice);
   const [menu, setMenu] = useState<{ x: number; y: number; session: Session } | null>(null);
   const [dialogs, setDialogs] = useState<DialogRequest[]>([]);
   const [shutdown, setShutdown] = useState<ShutdownProgress | null>(null);
+  // A finished popup with force-stopped rows closes itself if the window stays open (for example, an update that failed later).
+  useEffect(() => {
+    if (shutdown?.phase !== "done") return;
+    const timer = window.setTimeout(() => setShutdown(null), forcedShutdownLingerMs);
+    return () => window.clearTimeout(timer);
+  }, [shutdown]);
   const [renameRequest, setRenameRequest] = useState<Session | null>(null);
   const [notesRequest, setNotesRequest] = useState<Session | null>(null);
   const toasts = useToasts();
@@ -325,7 +328,7 @@ function App() {
       if (plan.reason) showError("control.answer", new Error(`A phone answer was refused: ${plan.reason}.`));
       else if (target) interruptSession(target, plan.keys);
     }, -1);
-    runtime.EventsOnMultiple("shutdown-progress", (progress: ShutdownProgress) => setShutdown(progress.phase === "done" ? null : progress), -1);
+    runtime.EventsOnMultiple("shutdown-progress", (progress: ShutdownProgress) => setShutdown(visibleShutdown(progress)), -1);
     app().DialogHostReady().then((pending) => pending.forEach(add)).catch((err) => showError("ui.dialog-host", err));
     // Prompt queues: one scheduler pass a second, and the queued count for the close warning.
     const runPass = () => runQueues(sessionsRef.current, queueHooks, Date.now());
@@ -903,8 +906,10 @@ function App() {
         onRename={(name) => { const id = renameRequest.id; setRenameRequest(null); void updateSession("ui.rename-session", () => app().RenameSession(id, name)); }} />}
       {notesRequest && <NotesDialog session={notesRequest} onClose={() => setNotesRequest(null)}
         onSave={({ link, notes, tags }) => { const id = notesRequest.id; setNotesRequest(null); void updateSession("ui.set-session-notes", async () => { await app().SetSessionLink(id, link); await app().SetSessionNotes(id, notes); await app().SetSessionTags(id, tags); }); }} />}
-      {deleteRequest && <div className="modal-backdrop"><div className="modal confirm-modal">
-        <div className="modal-heading"><div><p className="eyebrow">DELETE SESSION</p><h2>Delete {deleteRequest.name}?</h2></div></div>
+      {deleteRequest && <ConfirmDialog eyebrow="DELETE SESSION" title={<>Delete {deleteRequest.name}?</>} danger
+        confirmLabel={busy ? "Deleting..." : "Delete session"} confirmDisabled={busy || deleteRequest.runningHere || (!!deleteRequest.worktree && worktreeChoice.blocked)}
+        onConfirm={() => void deleteSession(deleteRequest)} onCancel={() => setDeleteRequest(null)}
+        details={!deleteRequest.runningHere && deleteRequest.worktree && <WorktreeDeleteOptions sessionId={deleteRequest.id} onChange={setWorktreeChoice} />}>
         {deleteRequest.runningHere ?
           <p className="muted">This session is running. Close its tab and stop it before deleting.</p> :
           <div className="muted">
@@ -917,31 +922,18 @@ function App() {
             </ul>
             <p>Not touched: your project folder, and the harness's own conversation history files.</p>
           </div>}
-        {!deleteRequest.runningHere && deleteRequest.worktree && <WorktreeDeleteOptions sessionId={deleteRequest.id} onChange={setWorktreeChoice} />}
-        <div className="modal-actions">
-          <button className="secondary-button" onClick={() => setDeleteRequest(null)}>Cancel</button>
-          <button className="danger-button" disabled={busy || deleteRequest.runningHere || (!!deleteRequest.worktree && worktreeChoice.blocked)} onClick={() => void deleteSession(deleteRequest)}>{busy ? "Deleting..." : "Delete session"}</button>
-        </div>
-      </div></div>}
-      {stopGroup && <div className="modal-backdrop"><div className="modal confirm-modal">
-        <div className="modal-heading"><div><p className="eyebrow">STOP GROUP</p><h2>Stop {summarize(stopGroup.sessions, needsAttention).stoppable.length} running session(s) in {stopGroup.group.name}?</h2></div></div>
+      </ConfirmDialog>}
+      {stopGroup && <ConfirmDialog eyebrow="STOP GROUP" title={<>Stop {summarize(stopGroup.sessions, needsAttention).stoppable.length} running session(s) in {stopGroup.group.name}?</>}
+        confirmLabel="Stop group" onConfirm={() => void confirmStopGroup()} onCancel={() => setStopGroup(null)}>
         <p className="muted">Each session's PowerShell and harness process is interrupted and stopped. Work in progress is not saved by TauShell. A graceful stop helps resume, but does not guarantee it.</p>
         <ul className="muted">{summarize(stopGroup.sessions, needsAttention).stoppable.map((session) => <li key={session.id}>{session.name}</li>)}</ul>
-        <div className="modal-actions">
-          <button className="secondary-button" onClick={() => setStopGroup(null)}>Cancel</button>
-          <button className="primary-button" onClick={() => void confirmStopGroup()}>Stop group</button>
-        </div>
-      </div></div>}
-      {closeRequest && <div className="modal-backdrop"><div className="modal confirm-modal">
-        <div className="modal-heading"><div><p className="eyebrow">CLOSE SESSION TAB</p><h2>{closeRequest.name} is running</h2></div></div>
+      </ConfirmDialog>}
+      {closeRequest && <ConfirmDialog eyebrow="CLOSE SESSION TAB" title={<>{closeRequest.name} is running</>}
+        confirmLabel={busy ? "Stopping..." : "Interrupt and close"} confirmDisabled={busy} onConfirm={() => void stopAndCloseTab(closeRequest)} onCancel={() => setCloseRequest(null)}>
         <p className="muted">Closing this tab will interrupt the session and stop its PowerShell and harness process. Continue?</p>
-        <div className="modal-actions">
-          <button className="secondary-button" onClick={() => setCloseRequest(null)}>Cancel</button>
-          <button className="primary-button" disabled={busy} onClick={() => void stopAndCloseTab(closeRequest)}>{busy ? "Stopping..." : "Interrupt and close"}</button>
-        </div>
-      </div></div>}
+      </ConfirmDialog>}
       {dialogs[0] && <AppDialog request={dialogs[0]} onAnswer={(choice) => answerDialog(dialogs[0], choice)} />}
-      {shutdown && <ShutdownPopup progress={shutdown} />}
+      {shutdown && <ShutdownPopup progress={shutdown} onDismiss={() => setShutdown(null)} />}
       {palette && <CommandPalette items={palette} onClose={() => setPalette(null)} />}
     </div>
   );

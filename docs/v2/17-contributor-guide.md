@@ -207,4 +207,11 @@ actions batch; hold #9 and #1 until they can be tested on purpose.
   older checkout, do not reset or discard the worktree. Check `git status`,
   preserve local changes, and use a separate clean clone when you need to
   verify normalized line endings. Git applies the repository policy as files
-  are checked out or rewritten.
+  are checked out or rewritten. `git ls-files --eol | Select-String w/crlf`
+  should print nothing.
+- A new Wails event needs a frontend subscription, or an entry with a reason
+  in `TestHostEventsMatchFrontendSubscriptions`. Remove a `bridge.ts`
+  declaration when the UI stops calling it.
+- Reuse the shared UI pieces instead of copying them: `ConfirmDialog` for
+  yes/no prompts, `useDismiss` for menus, and `gitStatus` for git status reads
+  (see the [UI design system](25-ui-design-system.md#interaction-decisions)).

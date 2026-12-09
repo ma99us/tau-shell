@@ -201,9 +201,28 @@ never for body text or inside buttons.
   shows a trailing `+` or `$?`, and tooltips say "estimate".
 - **Errors surface:** failures show a banner or notice; nothing is swallowed
   silently.
+- **Open-state icon buttons:** an icon button that opens a drawer, menu or
+  dialog stays highlighted (`--bg-control-hover`) while it is open, through
+  `aria-pressed="true"` (drawers, voice) or `aria-expanded="true"` (menus,
+  dialogs). The state comes from the open flag, so every way of closing it
+  restores the normal look.
 - **IDE split button:** top bar, after the path. The main part opens the last
   IDE; the caret opens a `position: fixed` menu (the toolbar clips overflow).
   Icons come from the installed executable, not bundled assets.
+- **Confirmations:** yes/no prompts use `ConfirmDialog` (`dialogs.tsx`): an
+  `alertdialog` with an eyebrow, a title, Cancel focused first, Esc to cancel,
+  Tab kept inside, and focus returned to the opener. The backdrop does not
+  dismiss it. Pass `danger` for destructive actions. Forms such as Rename and
+  Notes keep their own dialogs.
+- **Menus and popovers:** close through `useDismiss` (`useDismiss.ts`): a press
+  outside, Esc, and optionally window blur or resize. A context menu inside
+  another menu handles Esc itself, so only the inner menu closes. The toolbar
+  menus do not close on blur, so a queue draft survives Alt+Tab.
+- **Closing TauShell:** after the confirmation, a progress popup lists each
+  session as it stops. Force-stopped sessions stay listed for a few seconds
+  before the window closes. If closing fails, the popup turns into "Unable to
+  close TauShell" with the reason, rows that did not stop read "Not stopped",
+  and the window stays open. No second native dialog appears.
 
 ## Changing the look
 

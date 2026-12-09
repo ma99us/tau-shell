@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -615,44 +617,87 @@ func TestBeforeCloseKeepsWindowOpenWhenStoppingSessionsFails(t *testing.T) {
 		},
 		stopAll: func(context.Context) error { return stopErr },
 	}
-	var failureShown bool
-	var failureShownBeforeProgressFinished bool
-	progressFinished := false
+	var mu sync.Mutex
+	var final ShutdownProgress
+	var dialogTitles []string
 	application := &App{
 		manager: manager,
 		emitEvent: func(name string, data ...any) {
 			if name == "shutdown-progress" && len(data) > 0 {
-				if progress, ok := data[0].(ShutdownProgress); ok && progress.Phase == "done" {
-					progressFinished = true
+				if progress, ok := data[0].(ShutdownProgress); ok {
+					mu.Lock()
+					final = progress
+					mu.Unlock()
 				}
 			}
 		},
 		showMessageDialog: func(_ context.Context, options runtime.MessageDialogOptions) (string, error) {
-			if options.Title == "Sessions are still running" {
-				return "Yes", nil
-			}
-			if options.Title == "Unable to stop all sessions" && strings.Contains(options.Message, stopErr.Error()) {
-				failureShown = true
-				failureShownBeforeProgressFinished = !progressFinished
-			}
-			return "", nil
+			dialogTitles = append(dialogTitles, options.Title)
+			return "Yes", nil
 		},
 	}
 
 	if !application.confirmShutdown(context.Background()) {
 		t.Fatal("stop failure allowed TauShell to close")
 	}
-	if !failureShown {
-		t.Fatal("stop failure was not reported")
+	if len(dialogTitles) != 1 || dialogTitles[0] != "Sessions are still running" {
+		t.Fatalf("dialog sequence = %v, want only the confirmation; failures belong in the shutdown popup", dialogTitles)
 	}
-	if failureShownBeforeProgressFinished {
-		t.Fatal("stop failure dialog was requested before the shutdown progress overlay was dismissed")
+	mu.Lock()
+	defer mu.Unlock()
+	if final.Phase != "failed" || !strings.Contains(final.Error, stopErr.Error()) {
+		t.Fatalf("final shutdown progress = %+v, want failed with the stop error", final)
 	}
-	if manager.stopAllCalls != 1 || manager.listCalls != 3 {
-		t.Fatalf("shutdown calls: StopAll=%d List=%d, want 1 StopAll and 3 List calls", manager.stopAllCalls, manager.listCalls)
+	if len(final.Sessions) != 1 || final.Sessions[0] != (ShutdownSession{"API session", "failed"}) {
+		t.Fatalf("final sessions = %+v, want API session failed", final.Sessions)
+	}
+	if manager.stopAllCalls != 1 {
+		t.Fatalf("StopAll calls = %d, want 1", manager.stopAllCalls)
 	}
 }
 
+func TestBeforeCloseShowsForcedTerminationInPopupWithoutDialog(t *testing.T) {
+	previousHold := forcedShutdownHold
+	forcedShutdownHold = 0
+	defer func() { forcedShutdownHold = previousHold }()
+	var stoppedAll atomic.Bool
+	manager := &closeTestManager{stopAll: func(context.Context) error { stoppedAll.Store(true); return nil }}
+	manager.list = func(context.Context) ([]sessionhost.Snapshot, error) {
+		if !stoppedAll.Load() {
+			return []sessionhost.Snapshot{{Name: "API session", RunningHere: true, Status: session.StatusRunning}}, nil
+		}
+		return []sessionhost.Snapshot{{Name: "API session", Status: session.StatusStopped, LastError: "force-terminated"}}, nil
+	}
+	var mu sync.Mutex
+	var final ShutdownProgress
+	var dialogTitles []string
+	application := &App{
+		manager: manager,
+		emitEvent: func(name string, data ...any) {
+			if progress, ok := data[0].(ShutdownProgress); ok && name == "shutdown-progress" {
+				mu.Lock()
+				final = progress
+				mu.Unlock()
+			}
+		},
+		showMessageDialog: func(_ context.Context, options runtime.MessageDialogOptions) (string, error) {
+			dialogTitles = append(dialogTitles, options.Title)
+			return "Yes", nil
+		},
+	}
+
+	if application.confirmShutdown(context.Background()) {
+		t.Fatal("forced termination prevented closing")
+	}
+	if len(dialogTitles) != 1 || dialogTitles[0] != "Sessions are still running" {
+		t.Fatalf("dialog sequence = %v, want only the confirmation", dialogTitles)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if final.Phase != "done" || final.Error != "" || len(final.Sessions) != 1 || final.Sessions[0].State != "force-stopped" {
+		t.Fatalf("final shutdown progress = %+v, want done with API session force-stopped", final)
+	}
+}
 func TestForcedShutdownWarningFailureIsRetriedBeforeClose(t *testing.T) {
 	var messages []string
 	dialogErr := errors.New("native dialog unavailable")

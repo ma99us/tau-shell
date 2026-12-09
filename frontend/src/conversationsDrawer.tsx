@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useEscape } from "./useEscape";
+import { ConfirmDialog } from "./dialogs";
 import { app, Conversation, Session } from "./bridge";
 import { Icon } from "./icons";
 import { conversationDays, filterConversations } from "./conversations";
@@ -11,14 +11,12 @@ export function NewConversationButton({ session, busy, onLaunch }: {
   onLaunch: (session: Session, mode: "fresh") => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  useEscape(() => setConfirming(false), confirming);
   return <>
-    <button className="text-button terminal-action icon-button" disabled={busy} title="New conversation: close this session and start a fresh conversation (the current one stays in History)" aria-label="New conversation: close this session and start a fresh conversation" onClick={() => setConfirming(true)}><Icon name="newConversation" /></button>
-    {confirming && <div className="modal-backdrop"><div className="modal confirm-modal">
-      <div className="modal-heading"><div><p className="eyebrow">NEW CONVERSATION</p><h2>Start a new conversation?</h2></div></div>
+    <button className="text-button terminal-action icon-button" disabled={busy} aria-haspopup="dialog" aria-expanded={confirming} title="New conversation: close this session and start a fresh conversation (the current one stays in History)" aria-label="New conversation: close this session and start a fresh conversation" onClick={() => setConfirming(true)}><Icon name="newConversation" /></button>
+    {confirming && <ConfirmDialog eyebrow="NEW CONVERSATION" title="Start a new conversation?" confirmLabel="New conversation"
+      onConfirm={() => { setConfirming(false); onLaunch(session, "fresh"); }} onCancel={() => setConfirming(false)}>
       <p className="muted">{session.runningHere ? <><strong>{session.name}</strong> is running. It will be closed (the harness is asked to quit first) and restarted with an empty context.</> : <>This starts <strong>{session.name}</strong> with an empty context.</>} The current conversation stays in History, so you can return to it later.</p>
-      <div className="modal-actions"><button className="secondary-button" autoFocus onClick={() => setConfirming(false)}>Cancel</button><button className="primary-button" onClick={() => { setConfirming(false); onLaunch(session, "fresh"); }}>New conversation</button></div>
-    </div></div>}
+    </ConfirmDialog>}
   </>;
 }
 
@@ -32,7 +30,6 @@ export function ConversationsDrawer({ session, busy, onResume, onClose, onError 
   const [list, setList] = useState<Conversation[] | null>(null);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState<Conversation | null>(null);
-  useEscape(() => setPending(null), pending !== null);
   const [note, setNote] = useState("");
   useEffect(() => {
     let cancelled = false;
@@ -64,11 +61,10 @@ export function ConversationsDrawer({ session, busy, onResume, onClose, onError 
       </div>)}
     </div>
     {note && <div className="toolbar-popover-note">{note}</div>}
-    {pending && <div className="modal-backdrop"><div className="modal confirm-modal">
-      <h2>{session.runningHere ? "Close the session and resume this conversation?" : "Resume this conversation?"}</h2>
+    {pending && <ConfirmDialog eyebrow="RESUME CONVERSATION" title={session.runningHere ? "Close the session and resume this conversation?" : "Resume this conversation?"} confirmLabel="Resume" confirmDisabled={busy}
+      onConfirm={() => { const chosen = pending; setPending(null); onResume(session, chosen.harnessSessionId); onClose(); }} onCancel={() => setPending(null)}>
       {session.runningHere && <p className="muted"><strong>{session.name}</strong> is running. It will be closed (the harness is asked to quit first), then restarted on the chosen conversation.</p>}
       <p className="muted">It becomes the latest conversation for <strong>{session.name}</strong>: TauShell will resume it from now on. The current one stays in the history and can be chosen again.</p>
-      <div className="modal-actions"><button className="secondary-button" onClick={() => setPending(null)}>Cancel</button><button className="primary-button" disabled={busy} onClick={() => { const chosen = pending; setPending(null); onResume(session, chosen.harnessSessionId); onClose(); }}>Resume</button></div>
-    </div></div>}
+    </ConfirmDialog>}
   </aside>;
 }

@@ -5,6 +5,7 @@ import { buildChangeTree, ChangeNode, changeLabel, countChanges } from "./gitCha
 import { Block, Inline, parseMarkdown } from "./markdown";
 import { Icon } from "./icons";
 import { fileIconFor } from "./fileTypes";
+import { useDismiss } from "./useDismiss";
 
 function renderInline(nodes: Inline[]): ReactNode {
   return nodes.map((node, index) => {
@@ -75,15 +76,8 @@ export function FileDrawer({ session, onError, onInsert }: { session: Session; o
   };
   const [menu, setMenu] = useState<{ x: number; y: number; entry: ProjectEntry; git?: GitPathInfo } | null>(null);
   const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("blur", close);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("blur", close); window.removeEventListener("keydown", onKey); };
-  }, [menu]);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useDismiss(menuRef, () => setMenu(null), menu !== null, { blur: true });
   const selectedPath = file?.path;
   // The file view opens over the bottom of the drawer and shrinks the tree; keep the selected row visible.
   useEffect(() => {
@@ -179,7 +173,7 @@ export function FileDrawer({ session, onError, onInsert }: { session: Session; o
     </div>
     <div className="file-tree" ref={treeRef}>{tab === "git" ? gitBody : tree[""] ? (tree[""].length ? rows("", 0) : <div className="toolbar-popover-note">Empty folder.</div>) : <div className="toolbar-popover-note">Loading...</div>}</div>
     {note && <div className="toolbar-popover-note">{note}</div>}
-    {menu && <div className="file-menu" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(event) => event.stopPropagation()}>
+    {menu && <div className="file-menu" role="menu" ref={menuRef} style={{ left: menu.x, top: menu.y }} onPointerDown={(event) => event.stopPropagation()}>
       <button role="menuitem" onClick={() => { onInsert(menu.entry.path); setMenu(null); }}><Icon name="commands" size={14} />Insert path in prompt</button>
       <button role="menuitem" onClick={() => { void copy(menu.entry.path, "the relative path"); setMenu(null); }}><Icon name="copy" size={14} />Copy relative name</button>
       <button role="menuitem" onClick={() => { void copyFull(menu.entry); setMenu(null); }}><Icon name="copy" size={14} />Copy full name</button>

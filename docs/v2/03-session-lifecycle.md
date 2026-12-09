@@ -73,7 +73,11 @@ claim that all sessions stopped.
 
 Before closing with managed sessions active, ask for confirmation. Cancelling
 keeps the window and sessions available. Confirming attempts to stop all
-managed sessions and reports forced outcomes before closing. Shell or broker
+managed sessions and shows each outcome in the closing progress popup:
+force-stopped sessions stay listed for a few seconds before the window closes,
+and a failure keeps the window open with the reason and the sessions that did
+not stop. Without the popup (the UI never loaded), native dialogs report the
+same outcomes. Shell or broker
 processes explicitly detached outside the job are unmanaged and are not
 guaranteed to stop with TauShell.
 

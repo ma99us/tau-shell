@@ -268,6 +268,10 @@ textarea:focus-visible,
   box-shadow: 0 0 8px var(--status-warn-glow);
 }
 
+.status-dot.failed {
+  background: var(--status-failed);
+}
+
 .state-icon {
   display: inline-block;
   width: 8px;
@@ -1845,7 +1849,8 @@ h3 {
   background: var(--bg-control-hover);
 }
 
-.icon-button[aria-pressed="true"] {
+.icon-button[aria-pressed="true"],
+.icon-button[aria-expanded="true"] {
   background: var(--bg-control-hover);
   color: var(--text-2);
 }
@@ -1856,7 +1861,8 @@ h3 {
 }
 
 .queue-nonempty,
-.queue-nonempty:hover:not(:disabled) {
+.queue-nonempty:hover:not(:disabled),
+.queue-nonempty[aria-expanded="true"] {
   color: var(--status-warn);
 }
 
@@ -2123,22 +2129,6 @@ h3 {
 .queue-edit-actions {
   display: flex;
   gap: 6px;
-}
-
-.queue-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
-}
-
-.queue-presets button {
-  padding: 3px 8px;
-  border: 1px solid var(--border-hover);
-  border-radius: var(--radius-5);
-  background: var(--bg-control-hover);
-  color: var(--text-2);
-  font-size: var(--fs-12);
 }
 
 .file-drawer {
@@ -2740,6 +2730,18 @@ h3 {
   font-size: var(--fs-11);
 }
 
+.shutdown-state.status-warn-text {
+  color: var(--status-warn);
+}
+
+.shutdown-state.status-failed-text {
+  color: var(--status-failed);
+}
+
+.shutdown-modal .modal-actions {
+  margin-top: 16px;
+}
+
 .modal-heading {
   display: flex;
   align-items: flex-start;
@@ -2980,7 +2982,8 @@ input[readonly]:focus {
   margin-top: 20px;
 }
 
-.confirm-modal > .muted {
+.confirm-modal > .muted,
+.confirm-body > .muted {
   font-size: var(--fs-13);
 }
 

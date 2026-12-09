@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { useEscape } from "./useEscape";
+import { ConfirmDialog } from "./dialogs";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { useAppearance } from "./theme/appearance";
@@ -8,6 +8,8 @@ import { gitParts, gitTooltip } from "./gitChip";
 import { parseOsc52 } from "./osc52";
 import { Icon } from "./icons";
 import { IdeButton } from "./ideButton";
+import { useDismiss } from "./useDismiss";
+import { gitStatus } from "./gitStatus";
 import { theme } from "./theme/theme";
 import { combineSignal, composeInjection, controlSendPlan, freshLogState, planSend, promptKind, readDraft, readHarnessSignal } from "./attention";
 import { SessionUsage, formatTokens, formatUSD, hasUsage, usageTooltip } from "./usage";
@@ -218,7 +220,7 @@ function GitChip({ session, git, onChange, onError, onNotice }: { session: Sessi
     setSyncing(true);
     app().SyncGit(session.id)
       .then((summary) => onNotice?.(summary), onError)
-      .then(() => app().GetGitStatus(session.id))
+      .then(() => gitStatus(session.id, true))
       .then((next) => { if (next) onChange(next); }, onError)
       .finally(() => setSyncing(false));
   };
@@ -238,26 +240,8 @@ function UsageChips({ usage, session, onReset, onError }: { usage: SessionUsage;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  useEscape(() => setConfirming(false), confirming);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const closeOutside = (event: Event) => {
-      if (!(event.target instanceof Node && menuRef.current?.contains(event.target))) close();
-    };
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") close(); };
-    window.addEventListener("mousedown", closeOutside, true);
-    window.addEventListener("keydown", closeOnEscape);
-    window.addEventListener("blur", close);
-    window.addEventListener("resize", close);
-    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    return () => {
-      window.removeEventListener("mousedown", closeOutside, true);
-      window.removeEventListener("keydown", closeOnEscape);
-      window.removeEventListener("blur", close);
-      window.removeEventListener("resize", close);
-    };
-  }, [menu]);
+  useDismiss(menuRef, () => setMenu(null), menu !== null, { blur: true, resize: true });
+  useEffect(() => { if (menu) menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); }, [menu]);
   const openMenu = (event: ReactMouseEvent) => {
     event.preventDefault();
     setMenu({ x: event.clientX, y: event.clientY });
@@ -272,11 +256,9 @@ function UsageChips({ usage, session, onReset, onError }: { usage: SessionUsage;
     {menu && <div className="context-menu" role="menu" ref={menuRef} style={{ left: Math.min(menu.x, window.innerWidth - 216), top: Math.min(menu.y, window.innerHeight - 60) }}>
       <button role="menuitem" className="context-menu-item" onClick={() => { setMenu(null); setConfirming(true); }}>Reset totals...</button>
     </div>}
-    {confirming && <div className="modal-backdrop"><div className="modal confirm-modal">
-      <div className="modal-heading"><div><p className="eyebrow">USAGE</p><h2>Reset totals?</h2></div></div>
+    {confirming && <ConfirmDialog eyebrow="USAGE" title="Reset totals?" confirmLabel="Reset totals" onConfirm={reset} onCancel={() => setConfirming(false)}>
       <p className="muted">This sets the tokens and cost shown for <strong>{session.name}</strong> back to zero. Counting starts again from now. The earlier usage stays in the monthly totals on Home, and a reset cannot be undone.</p>
-      <div className="modal-actions"><button className="secondary-button" autoFocus onClick={() => setConfirming(false)}>Cancel</button><button className="primary-button" onClick={reset}>Reset totals</button></div>
-    </div></div>}
+    </ConfirmDialog>}
   </>;
 }
 
@@ -314,7 +296,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
       if (loading) return;
       loading = true;
       const requests = await Promise.allSettled([
-        app().GetGitStatus(sessionId),
+        gitStatus(sessionId),
         app().GetSessionModel(sessionId),
         app().GetSessionUsage(sessionId),
       ]);
@@ -352,7 +334,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
     let cancelled = false;
     const fetchRemote = async () => {
       try {
-        if (await app().FetchGit(sessionId) && !cancelled) setGit(await app().GetGitStatus(sessionId));
+        if (await app().FetchGit(sessionId) && !cancelled) setGit(await gitStatus(sessionId, true));
       } catch { /* offline or no remote: keep the last known counts */ }
     };
     void fetchRemote();

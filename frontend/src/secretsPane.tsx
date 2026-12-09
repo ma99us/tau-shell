@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useEscape } from "./useEscape";
+import { ConfirmDialog } from "./dialogs";
 import { app, SecretInfo } from "./bridge";
 import { HomePanel, PanelFeedbackState } from "./homePanel";
 import { Icon } from "./icons";
@@ -19,7 +19,6 @@ export function SecretsPane({ onError, feedback, onFeedback, onDismissFeedback }
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<SecretInfo | null>(null);
-  useEscape(() => setRemoving(null), removing !== null);
 
   const load = () => app().ListSecrets().then(setSecrets).catch((err) => { setSecrets([]); onError("ui.secrets-list", err); });
   useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
@@ -55,10 +54,9 @@ export function SecretsPane({ onError, feedback, onFeedback, onDismissFeedback }
       <input type="password" placeholder="Value (never shown again)" aria-label="Secret value" value={value} onChange={(event) => setValue(event.target.value)} autoComplete="off" />
       <button className="secondary-button" type="submit" disabled={busy || !name.trim() || !value}>Save</button>
     </form>
-    {removing && <div className="modal-backdrop"><div className="modal confirm-modal">
-      <h2>Delete secret {removing.name}?</h2>
+    {removing && <ConfirmDialog eyebrow="DELETE SECRET" title={<>Delete secret {removing.name}?</>} confirmLabel="Delete" confirmDisabled={busy}
+      onConfirm={() => { const target = removing; setRemoving(null); run("ui.secret-delete", () => app().DeleteSecret(target.name), "Deleting secret...", "Secret deleted."); }} onCancel={() => setRemoving(null)}>
       <p className="muted">{removing.usedBy.length ? `These sessions use it and will not start until it is added again: ${removing.usedBy.join(", ")}.` : "No session uses it."}</p>
-      <div className="modal-actions"><button className="secondary-button" onClick={() => setRemoving(null)}>Cancel</button><button className="primary-button" disabled={busy} onClick={() => { const target = removing; setRemoving(null); run("ui.secret-delete", () => app().DeleteSecret(target.name), "Deleting secret...", "Secret deleted."); }}>Delete</button></div>
-    </div></div>}
+    </ConfirmDialog>}
   </HomePanel>;
 }

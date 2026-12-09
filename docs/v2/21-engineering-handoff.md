@@ -148,7 +148,11 @@ Open gaps are tracked only in [`docs/wsl/06-backlog.md`](../wsl/06-backlog.md)
   while the harness worked, removed and cleared items, and audited "queue
   send". The Queue menu does not exist for a stopped session. Not covered:
   a queue paused by a draft in the prompt (typing into xterm could not be
-  automated). Copilot
+  automated). Right-clicking a preset in the Prompts menu offers "Send now"
+  and "Queue"; Queue appends the preset text through the same
+  `enqueuePrompt` path as the Queue menu, so the usual idle, draft and
+  permission-prompt guards apply (disabled for harnesses without an idle
+  cue). Not verified in a real window. Copilot
   sends only topic titles, no BEL/OSC 9/777/133.
   Frontend unit tests cover attention helpers and shared send planning; React
   component and packaged-widget lifecycle behavior does not yet have direct
@@ -881,3 +885,15 @@ to include the custom app icon.
 - `Installer.SwitchInstaller` (`internal/tools/switch.go`): blocked while running local sessions use the tool; native confirmation; `winget download` (hash-verified) to a temp folder; `RunInstallerFile` (`installer_file_windows.go`); confirm the new version in `winget list`; only then `winget uninstall --product-code`; re-detect. See the [security model](11-security-model.md#installer-type-changes). `winget install --installer-type` cannot do this: winget converts an install of an installed package into an update and filters out the other type.
 - Built-in manifests may set `install.installer_type` (validated); fresh installs retry once without it on `0x8A150010`. No built-in manifest sets it yet.
 - Verified live on one PC (PowerShell 7.6.10 MSI, winget 1.30.310): the plan reports switch MSI to MSIX 7.7.0.0 with the correct MSI product code, and `winget download --installer-type msix` produced one hash-verified `.msix`. Not verified: the real switch (install, uninstall, UAC prompts), EXE/MSI targets, the buttons in a real window, and switching a harness.
+
+## Architecture audit follow-ups (2026-12-08)
+
+A second read-only audit raised ARCH-001 to ARCH-008; all were approved and applied. Checks: frontend type check, 114 unit tests, token check and build; gofmt, go vet, full `go test ./...` and a production build. Not run: the race detector and a check in a real window.
+
+- ARCH-003, closing TauShell: shutdown failures and forced terminations now show in the closing progress popup (`ShutdownProgress` phase `failed`, row state `failed`, `error`), not in second native dialogs. Native dialogs remain only when the UI never loaded. Forced terminations hold the window for `forcedShutdownHold` (2 s). Go tests cover both paths; not verified in a real window.
+- ARCH-002 and ARCH-001: yes/no confirmations share `ConfirmDialog` and menus share `useDismiss` (see the [UI design system](25-ui-design-system.md#interaction-decisions)). Menus close on `pointerdown`, not `mousedown`. Not verified in a real window.
+- ARCH-004: `TestHostEventsMatchFrontendSubscriptions` (`cmd/taushell/events_windows_test.go`) fails when a Go event name and the frontend subscriptions drift apart. `models-updated` is emitted but deliberately unsubscribed (the model menu polls).
+- ARCH-006: removed the unused `GetGitBranch` binding and the unused `bridge.ts` declarations for `PreviewSessionLaunch`, `PreviewSessionYAML` and `CreateSession` (the Go methods stay; tests use them).
+- ARCH-008: `GetMobileStatus` reports an unreadable settings file in `settingsError`; the Phone panel shows it instead of an empty address.
+- ARCH-005: `gitStatus.ts` shares `GetGitStatus` between the sidebar and the top bar: one request per session in flight, results reused for 2 s, and reads after a sync or fetch bypass the cache.
+- ARCH-007: all tracked text files are LF in the working tree (`.gitattributes` already required it).

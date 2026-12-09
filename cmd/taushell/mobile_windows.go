@@ -332,6 +332,8 @@ type MobileStatus struct {
 	PendingName string               `json:"pendingName,omitempty"`
 	Devices     []pairing.Device     `json:"devices"`
 	Audit       []control.AuditEntry `json:"audit"`
+	// SettingsError explains why the saved address could not be read.
+	SettingsError string `json:"settingsError,omitempty"`
 }
 
 func (application *App) GetMobileStatus() (MobileStatus, error) {
@@ -341,6 +343,8 @@ func (application *App) GetMobileStatus() (MobileStatus, error) {
 	status := MobileStatus{Pairing: string(pairing.StateIdle), Devices: []pairing.Device{}, Audit: []control.AuditEntry{}}
 	if settings, err := appconfig.Load(application.settingsPath()); err == nil {
 		status.Interface = settings.Mobile.Interface
+	} else {
+		status.SettingsError = err.Error()
 	}
 	if registry, err := application.mobileRegistryLocked(); err == nil {
 		if devices := registry.List(); devices != nil {

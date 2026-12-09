@@ -128,16 +128,6 @@ func mergeCommands(builtin []tools.Command, layers ...[]session.Command) []Comma
 	return items
 }
 
-// GetGitBranch returns the session working directory's current git branch,
-// or "" when it is not a git repository.
-func (application *App) GetGitBranch(sessionID string) (string, error) {
-	config, err := session.FindConfig(application.configDirectory, sessionID)
-	if err != nil {
-		return "", err
-	}
-	return presets.GitBranch(gitContext(config), config.WorkingDir), nil
-}
-
 // GetGitStatus returns the session repository's branch, dirty flag and
 // ahead/behind counts, or nil when the folder is not a repository.
 func (application *App) GetGitStatus(sessionID string) (*GitStatusView, error) {

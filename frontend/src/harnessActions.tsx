@@ -2,7 +2,9 @@ import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react
 import { app, CommandItem, HarnessWidgets, ResolvedPreset, Session } from "./bridge";
 import { hasCueSignal, type SendPlan } from "./attention";
 import { QueuePanel, useQueueLength } from "./queuePanel";
+import { enqueuePrompt } from "./promptQueue";
 import { Icon } from "./icons";
+import { useDismiss } from "./useDismiss";
 import { costBadge, fallbackMenu, rankingStatus, scoreBadge, splitModels, topModelCount } from "./modelMenu";
 import type { ModelMenu, ModelOption } from "./bridge";
 
@@ -75,18 +77,32 @@ function ToolbarMenu({ label, title, heading, disabled, up, className, onOpen, c
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    window.addEventListener("pointerdown", onPointer, true);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("pointerdown", onPointer, true); window.removeEventListener("keydown", onKey); };
-  }, [open]);
+  // No close on window blur: the queue panel's draft would be lost on Alt+Tab.
+  useDismiss(root, () => setOpen(false), open);
   return <div className="toolbar-menu" ref={root}>
     <button className={`text-button terminal-action icon-button${className ? ` ${className}` : ""}`} aria-haspopup="menu" aria-expanded={open} disabled={disabled} title={title} aria-label={title}
       onClick={() => { if (!open) onOpen?.(); setOpen(!open); }}>{label}</button>
     {open && <div className={`toolbar-popover ${up ? "up" : ""}`} role="menu">{heading && <div className="toolbar-popover-head"><strong>{heading}</strong></div>}{children(() => setOpen(false))}</div>}
+  </div>;
+}
+
+// Right-click menu for a prompt preset: send it now or add it to the session's prompt queue.
+function PresetContextMenu({ x, y, queueBlocked, onSend, onQueue, onClose }: {
+  x: number;
+  y: number;
+  queueBlocked: string;
+  onSend: () => void;
+  onQueue: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, onClose);
+  useEffect(() => { ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(); }, []);
+  return <div className="context-menu" role="menu" ref={ref} style={{ left: Math.min(x, window.innerWidth - 216), top: Math.min(y, window.innerHeight - 90) }}
+    onContextMenu={(event) => event.preventDefault()}
+    onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+    <button role="menuitem" className="context-menu-item" onClick={onSend}>Send now</button>
+    <button role="menuitem" className="context-menu-item" disabled={queueBlocked !== ""} title={queueBlocked || "Add to the queue; it is sent when the harness is confirmed idle"} onClick={onQueue}>Queue</button>
   </div>;
 }
 
@@ -111,7 +127,10 @@ export function HarnessToolbar({ session, widgets, modelSupported, send, onError
   const modelTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(modelTimer.current), []);
   const queued = useQueueLength(session.id);
+  const [presetMenu, setPresetMenu] = useState<{ preset: ResolvedPreset; x: number; y: number } | null>(null);
+  const queueBlocked = hasCueSignal(session.tool) ? "" : "This harness gives no idle signal, so prompts cannot be queued";
   const loadPresets = () => {
+    setPresetMenu(null);
     app().GetPresets(session.id)
       .then((list) => { setPresets(list ?? []); setPresetError(""); })
       .catch((error) => { setPresets([]); setPresetError(error instanceof Error ? error.message : String(error)); });
@@ -140,7 +159,7 @@ export function HarnessToolbar({ session, widgets, modelSupported, send, onError
     {option.ranked && <small className="model-badges"><span className="model-score">{scoreBadge(option)}</span>{costBadge(option) && <span className="model-cost">{costBadge(option)}</span>}</small>}
   </button>;
   return <div className="harness-actions">
-    <ToolbarMenu heading="Prompt presets" label={<Icon name="prompts" />} title="Prompts: send a saved prompt" onOpen={loadPresets}>
+    <ToolbarMenu heading="Prompt presets" label={<Icon name="prompts" />} title={queueBlocked ? "Prompts: send a saved prompt" : "Prompts: send a saved prompt (right-click to queue)"} onOpen={loadPresets}>
       {(close) => <>
         {presetError && <div className="toolbar-popover-note error">{presetError}</div>}
         {presets === null && <div className="toolbar-popover-note">Loading...</div>}
@@ -148,14 +167,18 @@ export function HarnessToolbar({ session, widgets, modelSupported, send, onError
         {[presets?.filter((preset) => !preset.remote), presets?.filter((preset) => preset.remote)].map((group, index) => group && group.length > 0 && <Fragment key={index}>
           {index === 1 && presets?.some((preset) => !preset.remote) && <hr />}
           {group.map((preset) => <button role="menuitem" key={preset.name} title={preset.text}
-            onClick={() => { send(preset.text, true, `"${preset.name}"`); close(); }}>{preset.name}</button>)}
+            onClick={() => { send(preset.text, true, `"${preset.name}"`); close(); }}
+            onContextMenu={(event) => { event.preventDefault(); setPresetMenu({ preset, x: event.clientX, y: event.clientY }); }}>{preset.name}</button>)}
         </Fragment>)}
         <hr />
         <button role="menuitem" onClick={() => { app().OpenPresetsFile().catch(onError); close(); }}>Edit presets...</button>
+        {presetMenu && <PresetContextMenu x={presetMenu.x} y={presetMenu.y} queueBlocked={queueBlocked} onClose={() => setPresetMenu(null)}
+          onSend={() => { send(presetMenu.preset.text, true, `"${presetMenu.preset.name}"`); setPresetMenu(null); close(); }}
+          onQueue={() => { const text = presetMenu.preset.text.trim(); if (text) enqueuePrompt(session.id, text); setPresetMenu(null); close(); }} />}
       </>}
     </ToolbarMenu>
-    {hasCueSignal(session.tool) && <ToolbarMenu heading="Queued prompts" className={queued > 0 ? "queue-nonempty" : undefined} label={<><Icon name="queue" />{queued > 0 && <span className="icon-badge">{queued}</span>}</>} title={queued > 0 ? `Queue (${queued}): prompts to send when the harness is idle` : "Queue: prompts to send when the harness is idle"} onOpen={loadPresets}>
-      {() => <QueuePanel session={session} presets={presets} />}
+    {hasCueSignal(session.tool) && <ToolbarMenu heading="Queued prompts" className={queued > 0 ? "queue-nonempty" : undefined} label={<><Icon name="queue" />{queued > 0 && <span className="icon-badge">{queued}</span>}</>} title={queued > 0 ? `Queue (${queued}): prompts to send when the harness is idle` : "Queue: prompts to send when the harness is idle"}>
+      {() => <QueuePanel session={session} />}
     </ToolbarMenu>}
     <ToolbarMenu heading="Command shortcuts" label={<Icon name="commands" />} title="Commands: send a harness slash command" onOpen={loadCommands}>
       {(close) => <>

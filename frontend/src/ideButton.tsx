@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { app, Session } from "./bridge";
 import { Icon } from "./icons";
+import { useDismiss } from "./useDismiss";
 import { IdeOption, readIdePick, writeIdePick } from "./idePick";
 
 function IdeGlyph({ option }: { option: IdeOption }) {
@@ -25,20 +26,7 @@ export function IdeButton({ session, onError, onNotice }: { session: Session; on
     }, onError);
     return () => { cancelled = true; };
   }, [sessionId, session.workingDir]);
-  useEffect(() => {
-    if (!open) return;
-    const closeOutside = (event: Event) => { if (!(event.target instanceof Node && group.current?.contains(event.target))) setOpen(false); };
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    window.addEventListener("mousedown", closeOutside, true);
-    window.addEventListener("keydown", closeOnEscape);
-    window.addEventListener("blur", close);
-    function close() { setOpen(false); }
-    return () => {
-      window.removeEventListener("mousedown", closeOutside, true);
-      window.removeEventListener("keydown", closeOnEscape);
-      window.removeEventListener("blur", close);
-    };
-  }, [open]);
+  useDismiss(group, () => setOpen(false), open, { blur: true });
   const current = options.find((option) => option.id === pick) ?? options[0];
   if (!current) return null;
   const launch = (option: IdeOption) => {

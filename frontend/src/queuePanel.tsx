@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import type { ResolvedPreset, Session } from "./bridge";
+import type { Session } from "./bridge";
 import { clearQueue, enqueuePrompt, getQueue, queuesVersion, removeQueued, resumeQueue, sendNextNow, subscribeQueues, updateQueued } from "./promptQueue";
 import { Icon } from "./icons";
 
@@ -15,7 +15,7 @@ export function useQueueLength(sessionId: string): number {
   return getQueue(sessionId).items.length;
 }
 
-export function QueuePanel({ session, presets }: { session: Session; presets: ResolvedPreset[] | null }) {
+export function QueuePanel({ session }: { session: Session }) {
   useSyncExternalStore(subscribeQueues, queuesVersion);
   const queue = getQueue(session.id);
   const [text, setText] = useState("");
@@ -56,6 +56,5 @@ export function QueuePanel({ session, presets }: { session: Session; presets: Re
       <textarea rows={3} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => submitOnEnter(event, () => add(text))} placeholder="Prompt to queue (Enter adds, Shift+Enter new line)" aria-label="Prompt to queue" />
       <button type="submit" disabled={!text.trim()}>Add</button>
     </form>
-    {presets && presets.length > 0 && <div className="queue-presets">{presets.map((preset) => <button key={preset.name} title={preset.text} onClick={() => add(preset.text)}>{preset.name}</button>)}</div>}
   </div>;
 }

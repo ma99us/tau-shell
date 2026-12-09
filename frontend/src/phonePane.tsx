@@ -64,6 +64,7 @@ export function PhonePane({ onError, feedback, onFeedback, onDismissFeedback }: 
           onChange={(event) => { const next = event.target.checked; run("ui.phone-toggle", () => app().SetMobileEnabled(next), "Changing phone access...", next ? "Phone access enabled." : "Phone access disabled."); }} />{enabled ? "On" : "Off"}</label>
       </div>}
     feedback={feedback} onDismissFeedback={onDismissFeedback}>
+    {status?.settingsError && <p className="warn" role="status">The settings file could not be read, so the saved address is not shown: {status.settingsError}</p>}
     {enabled && <>
       <ul className="phone-list">
         {status?.devices.length === 0 && <li className="muted">No paired phones.</li>}

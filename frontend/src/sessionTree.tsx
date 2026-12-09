@@ -1,6 +1,7 @@
 import { MouseEvent, useEffect, useState } from "react";
-import { app, Session } from "./bridge";
+import { Session } from "./bridge";
 import { Activity } from "./attention";
+import { gitStatus } from "./gitStatus";
 import { harnessName } from "./harnesses";
 import { Icon } from "./icons";
 import { ProjectIcon, sessionColorStyle, StateIcon } from "./sessionVisuals";
@@ -18,7 +19,7 @@ export function usePlaces(ids: string[], enabled: boolean): Record<string, Place
     let cancelled = false;
     const load = () => {
       for (const id of key.split("|")) {
-        app().GetGitStatus(id).then((git) => {
+        gitStatus(id).then((git) => {
           if (cancelled) return;
           const label = git?.worktree?.name || git?.branch || "";
           setPlaces((current) => current[id]?.label === label && current[id]?.worktree === Boolean(git?.worktree) ? current : { ...current, [id]: { label, worktree: Boolean(git?.worktree) } });
