@@ -94,10 +94,21 @@ func OpenStore(path string) (*Store, error) {
 			position INTEGER NOT NULL,
 			text TEXT NOT NULL,
 			PRIMARY KEY (session_id, position)
+		);
+		CREATE TABLE IF NOT EXISTS log_reads (
+			key TEXT PRIMARY KEY,
+			offset INTEGER NOT NULL,
+			value TEXT NOT NULL,
+			check_bytes BLOB NOT NULL,
+			updated_at TEXT NOT NULL
 		)
 	`); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize session state database: %w", err)
+	}
+	if err := pruneLogReads(db, time.Now()); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	if err := ensureLaunchTokenColumn(db); err != nil {
 		_ = db.Close()

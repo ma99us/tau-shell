@@ -20,6 +20,10 @@ Configuration is human-edited YAML; mutable runtime/session state is stored sepa
 
 `state.db` table `prompt_queue` (session, position, text) keeps each session's queued prompts across restarts. Only the prompt text is saved, locally and never logged (it can hold anything typed into the queue; at most 200 prompts and 512 KB per session). After a restart the queue is restored paused: nothing is typed until the user presses Send (or Resume queue). Start fresh, resuming a different conversation, Clear queue and deleting the session remove the saved prompts.
 
+## Harness log positions
+
+`state.db` table `log_reads` (reader and log path, byte offset, value found, the 32 bytes before the offset, update time) lets the current-model and Claude-title readers continue from where they stopped after a restart instead of reading a long harness log again. A saved position is used only when the log still holds the same bytes before it; otherwise the log is read again from its end. Positions are saved when the value changes or after each further MiB read, and rows unused for 90 days are removed when TauShell opens the database. It is a cache: losing it only costs one re-read.
+
 ## Token and cost usage
 
 `state.db` also holds `app_settings` (UI preferences such as the global

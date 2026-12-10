@@ -1,21 +1,108 @@
 package harness
 
 import (
-	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/ma99us/tau-shell/internal/harness/manifest"
 	"github.com/ma99us/tau-shell/internal/session"
 )
 
+// logReader finds one kind of value in a harness log. Every line that line
+// accepts must contain one of needles: chunks are searched for the needles and
+// only those lines are parsed.
+type logReader struct {
+	kind    string
+	needles [][]byte
+	line    func([]byte) string
+}
+
+var (
+	claudeModelReader = logReader{"claude-model", needles(`"model`, "<local-command-stdout>Set model to `"), claudeLineModel}
+	copilotReader     = logReader{"copilot-model", needles(`{"type":"session.`), copilotLineModel}
+	gsdModelReader    = logReader{"gsd-model", needles(`"model`), gsdLineModel}
+	codexModelReader  = logReader{"codex-model", needles(`"turn_context"`), codexLineModel}
+	claudeTitleReader = logReader{"claude-title", needles(`{"type":"ai-title"`), claudeLineTitle}
+)
+
+func needles(values ...string) [][]byte {
+	result := make([][]byte, len(values))
+	for index, value := range values {
+		result[index] = []byte(value)
+	}
+	return result
+}
+
+// modelScan remembers how far a log was read and the last value found, so each
+// poll reads only appended lines. saved is the offset last written to the
+// LogReadStore.
+type modelScan struct {
+	offset int64
+	value  string
+	saved  int64
+}
+
+// modelCall lets concurrent reads of one log wait for a single read.
+type modelCall struct {
+	done  chan struct{}
+	value string
+}
+
+var (
+	modelScansMu sync.Mutex
+	modelScans   = map[string]modelScan{}
+	modelCalls   = map[string]*modelCall{}
+)
+
+// maxModelScans bounds the cache; one entry exists per session log and reader.
+const maxModelScans = 512
+
+// LogReadStore keeps log read positions across restarts (state.db).
+type LogReadStore interface {
+	LogRead(ctx context.Context, key string) (offset int64, value string, check []byte, ok bool, err error)
+	SaveLogRead(ctx context.Context, key string, offset int64, value string, check []byte) error
+}
+
+var (
+	logReadStoreMu sync.Mutex
+	logReadStore   LogReadStore
+)
+
+// SetLogReadStore makes log readers save and reuse their positions in store.
+func SetLogReadStore(store LogReadStore) {
+	logReadStoreMu.Lock()
+	logReadStore = store
+	logReadStoreMu.Unlock()
+}
+
+// ClearLogReadStore stops using store, if it is still the current one.
+func ClearLogReadStore(store LogReadStore) {
+	logReadStoreMu.Lock()
+	if logReadStore == store {
+		logReadStore = nil
+	}
+	logReadStoreMu.Unlock()
+}
+
+func currentLogReadStore() LogReadStore {
+	logReadStoreMu.Lock()
+	defer logReadStoreMu.Unlock()
+	return logReadStore
+}
+
 const (
-	modelTailBytes = 1 << 20
-	modelHeadBytes = 256 << 10
+	// logReadCheckSize bytes before a saved offset must still match for the
+	// saved position to be trusted after a restart.
+	logReadCheckSize = 32
+	// logReadSaveEvery bounds how much a restart may re-read when only the
+	// offset moved.
+	logReadSaveEvery = 1 << 20
 )
 
 // CurrentModel reports the model the harness last recorded for
@@ -54,7 +141,7 @@ func CurrentModelIn(home string, tool session.Harness, harnessSessionID string) 
 		if home != "" {
 			return ""
 		}
-		return lastModel(GSDSessionPath(harnessSessionID), gsdLineModel)
+		return lastModel(GSDSessionPath(harnessSessionID), gsdModelReader)
 	case "codex-rollout":
 		if home != "" {
 			return ""
@@ -63,7 +150,7 @@ func CurrentModelIn(home string, tool session.Harness, harnessSessionID string) 
 		if path == "" {
 			return ""
 		}
-		return lastModel(path, codexLineModel)
+		return lastModel(path, codexModelReader)
 	case "opencode-db":
 		if home != "" {
 			return ""
@@ -79,16 +166,48 @@ func claudeModelIn(projectsRoot, harnessSessionID string) string {
 	if err != nil || len(matches) == 0 {
 		return ""
 	}
-	return lastModel(matches[0], claudeLineModel)
+	return lastModel(matches[0], claudeModelReader)
 }
 
 func copilotModelIn(root, harnessSessionID string) string {
-	return lastModel(filepath.Join(root, harnessSessionID, "events.jsonl"), copilotLineModel)
+	return lastModel(filepath.Join(root, harnessSessionID, "events.jsonl"), copilotReader)
 }
 
-// lastModel returns the last model found by lineModel in the tail of the file,
-// falling back to the head (where Copilot records its initial model).
-func lastModel(path string, lineModel func([]byte) string) string {
+// modelWindow is the first read size; it doubles up to maxModelWindow so a cold
+// read of a long log takes few reads. Tests shrink both.
+var (
+	modelWindow    int64 = 256 << 10
+	maxModelWindow int64 = 8 << 20
+)
+
+// lastModel returns the last value reader finds in the append-only log at
+// path. The first read walks backward from the end and stops at the newest
+// match, so its cost depends on how far back the value was written, not on the
+// log size. Later reads parse only appended complete lines. A file that shrank
+// was replaced, so it is read again from the end.
+func lastModel(path string, reader logReader) string {
+	key := reader.kind + "\x00" + path
+	modelScansMu.Lock()
+	if call := modelCalls[key]; call != nil {
+		modelScansMu.Unlock()
+		<-call.done
+		return call.value
+	}
+	call := &modelCall{done: make(chan struct{})}
+	modelCalls[key] = call
+	state, known := modelScans[key]
+	modelScansMu.Unlock()
+	defer func() {
+		modelScansMu.Lock()
+		delete(modelCalls, key)
+		modelScansMu.Unlock()
+		close(call.done)
+	}()
+	call.value = readModel(path, key, reader, state, known)
+	return call.value
+}
+
+func readModel(path, key string, reader logReader, state modelScan, known bool) string {
 	file, err := os.Open(path)
 	if err != nil {
 		return ""
@@ -98,45 +217,171 @@ func lastModel(path string, lineModel func([]byte) string) string {
 	if err != nil {
 		return ""
 	}
-	start := info.Size() - modelTailBytes
-	if start < 0 {
-		start = 0
+	size := info.Size()
+	store := currentLogReadStore()
+	if !known && store != nil {
+		state, known = loadLogRead(store, key, file, size)
 	}
-	if model := scanModel(file, start, lineModel); model != "" {
-		return model
+	if known && size == state.offset {
+		return state.value
 	}
-	if start > 0 {
-		if _, err := file.Seek(0, io.SeekStart); err != nil {
-			return ""
+	previous := state.value
+	if known && size > state.offset {
+		state, err = scanModelForward(file, state, size, reader)
+	} else {
+		state, err = scanModelBackward(file, size, reader)
+		state.saved = -1
+	}
+	if err != nil {
+		return state.value
+	}
+	if store != nil && (state.saved < 0 || state.value != previous || state.offset-state.saved >= logReadSaveEvery) {
+		if saveLogRead(store, key, file, state) {
+			state.saved = state.offset
 		}
-		return scanModel(io.LimitReader(file, modelHeadBytes), 0, lineModel)
 	}
-	return ""
+	modelScansMu.Lock()
+	if len(modelScans) >= maxModelScans {
+		modelScans = map[string]modelScan{}
+	}
+	modelScans[key] = state
+	modelScansMu.Unlock()
+	return state.value
 }
 
-func scanModel(source io.Reader, start int64, lineModel func([]byte) string) string {
-	if seeker, ok := source.(io.Seeker); ok {
-		if _, err := seeker.Seek(start, io.SeekStart); err != nil {
-			return ""
+// loadLogRead trusts a saved position only when the file still holds the same
+// bytes just before it; otherwise the file was replaced and is read afresh.
+func loadLogRead(store LogReadStore, key string, file *os.File, size int64) (modelScan, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	offset, value, check, ok, err := store.LogRead(ctx, key)
+	if err != nil || !ok || offset < int64(len(check)) || offset > size {
+		return modelScan{}, false
+	}
+	current := make([]byte, len(check))
+	if _, err := file.ReadAt(current, offset-int64(len(check))); err != nil || !bytes.Equal(current, check) {
+		return modelScan{}, false
+	}
+	return modelScan{offset: offset, value: value, saved: offset}, true
+}
+
+// saveLogRead is a speed-up only: on failure the next restart reads the log
+// again, so the error is not reported.
+func saveLogRead(store LogReadStore, key string, file *os.File, state modelScan) bool {
+	check := make([]byte, min(state.offset, logReadCheckSize))
+	if _, err := file.ReadAt(check, state.offset-int64(len(check))); err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return store.SaveLogRead(ctx, key, state.offset, state.value, check) == nil
+}
+
+// scanModelForward parses the complete lines appended after state.offset. An
+// unterminated last line may still be being written; it is read next time.
+func scanModelForward(file *os.File, state modelScan, size int64, reader logReader) (modelScan, error) {
+	window := modelWindow
+	var buf []byte
+	for state.offset < size {
+		n := min(size-state.offset, window)
+		buf = grow(buf, n)
+		if _, err := file.ReadAt(buf, state.offset); err != nil {
+			return state, err
+		}
+		end := bytes.LastIndexByte(buf, '\n')
+		if end < 0 {
+			if state.offset+n == size {
+				break
+			}
+			window *= 2 // one line is longer than the window
+			continue
+		}
+		if found := lastLineModel(buf[:end+1], reader); found != "" {
+			state.value = found
+		}
+		state.offset += int64(end + 1)
+		window = min(window*2, maxModelWindow)
+	}
+	return state, nil
+}
+
+// scanModelBackward reads windows from the end of the file toward its start
+// and returns at the first window holding a match. Each window starts at its
+// first line boundary, and the next window ends there, so no line is split.
+func scanModelBackward(file *os.File, size int64, reader logReader) (modelScan, error) {
+	state := modelScan{offset: -1}
+	window := modelWindow
+	high := size
+	var buf []byte
+	for high > 0 {
+		low := max(0, high-window)
+		buf = grow(buf, high-low)
+		if _, err := file.ReadAt(buf, low); err != nil {
+			return modelScan{}, err
+		}
+		if state.offset < 0 {
+			last := bytes.LastIndexByte(buf, '\n')
+			if last < 0 && low > 0 {
+				window *= 2 // the unterminated tail is longer than the window
+				continue
+			}
+			state.offset = low + int64(last+1)
+			high = state.offset
+			buf = buf[:last+1]
+		}
+		start := 0
+		if low > 0 {
+			// buf ends with a newline; a line must also start inside it.
+			first := bytes.IndexByte(buf[:max(len(buf)-1, 0)], '\n')
+			if first < 0 {
+				window *= 2 // one line is longer than the window
+				continue
+			}
+			start = first + 1
+		}
+		if found := lastLineModel(buf[start:], reader); found != "" {
+			state.value = found
+			return state, nil
+		}
+		high = low + int64(start)
+		window = min(window*2, maxModelWindow)
+	}
+	state.offset = max(state.offset, 0)
+	return state, nil
+}
+
+// lastLineModel returns the last match in complete newline-terminated lines.
+// Only lines holding a needle are parsed; an unterminated tail is ignored.
+func lastLineModel(lines []byte, reader logReader) string {
+	value, valueStart := "", -1
+	for _, needle := range reader.needles {
+		for from := 0; from < len(lines); {
+			index := bytes.Index(lines[from:], needle)
+			if index < 0 {
+				break
+			}
+			index += from
+			start := bytes.LastIndexByte(lines[:index], '\n') + 1
+			length := bytes.IndexByte(lines[index:], '\n')
+			if length < 0 {
+				break
+			}
+			end := index + length
+			if start > valueStart {
+				if found := reader.line(bytes.TrimSpace(lines[start:end])); found != "" {
+					value, valueStart = found, start
+				}
+			}
+			from = end + 1
 		}
 	}
-	reader := bufio.NewReaderSize(source, 64<<10)
-	if start > 0 {
-		// The first line of a mid-file read is usually cut off.
-		if _, err := reader.ReadBytes('\n'); err != nil {
-			return ""
-		}
+	return value
+}
+func grow(buf []byte, n int64) []byte {
+	if int64(cap(buf)) < n {
+		return make([]byte, n)
 	}
-	model := ""
-	for {
-		line, err := reader.ReadBytes('\n')
-		if found := lineModel(bytes.TrimSpace(line)); found != "" {
-			model = found
-		}
-		if err != nil {
-			return model
-		}
-	}
+	return buf[:n]
 }
 
 // claudeModelCommand picks up a /model switch, which Claude Code logs as
@@ -202,7 +447,7 @@ func copilotLineModel(line []byte) string {
 		return ""
 	}
 	switch entry.Type {
-	case "session.start":
+	case "session.start", "session.resume":
 		return entry.Data.SelectedModel
 	case "session.model_change":
 		return entry.Data.NewModel

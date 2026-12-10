@@ -116,8 +116,20 @@
   - The session top bar shows the harness's current model right of the git
     branch. It is read-only, polled every 5 s from the harness's own session
     records (logs for Claude Code, Copilot CLI, GSD, and Codex; the local
-    OpenCode database), and empty when unknown. The recorded live and
-    transcript checks have different limits; see the handoff.
+    OpenCode database), and empty when unknown. The first poll reads a log
+    backward from the end and stops at the newest model record, then later
+    polls read only appended lines (a model switch far from the end of a
+    long log was once missed by a fixed 1 MiB tail read). Only lines that
+    hold a reader's marker text are parsed, concurrent reads of one log
+    share a single read, and the position is saved in `state.db`
+    (`log_reads`) so a restart continues from it. Polling runs only for the
+    visible tab and pauses while the page reports itself hidden (whether a
+    minimized WebView2 window does so was not verified). Measured: about
+    5 ms for a real 26 MB Copilot log, 34-43 ms for a 100 MB log with its
+    only model record at the start, no read when unchanged; Copilot CLI
+    `session.start`, `session.resume` and `session.model_change` records
+    count. The recorded live and transcript checks have different limits;
+    see the handoff.
   - Home tile buttons are green and ordered Start fresh / Open (or Start),
     Resume, Clone, pinned to the tile bottom. "Open terminal" is now "Open".
     A gear button in the sidebar footer opens `config.yaml`; the collapse

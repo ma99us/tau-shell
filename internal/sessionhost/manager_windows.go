@@ -284,6 +284,7 @@ func New(configDirectory, databasePath string, emit func(Event)) (*Manager, erro
 		_ = store.Close()
 		return nil, fmt.Errorf("recover pending session deletions: %w", err)
 	}
+	harness.SetLogReadStore(store)
 	return manager, nil
 }
 
@@ -930,6 +931,7 @@ func (manager *Manager) Close(ctx context.Context) error {
 		return nil
 	}
 	manager.closed = true
+	harness.ClearLogReadStore(manager.store)
 	closeErr := manager.closeStore()
 	if closeErr == nil {
 		manager.storeClosed = true

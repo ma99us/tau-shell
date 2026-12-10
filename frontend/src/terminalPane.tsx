@@ -309,7 +309,8 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
     let cancelled = false;
     let loading = false;
     const load = async () => {
-      if (loading) return;
+      // A hidden or minimized window has nothing to show; the visibility listener refreshes on return.
+      if (loading || document.hidden) return;
       loading = true;
       const requests = await Promise.allSettled([
         gitStatus(sessionId),
@@ -342,7 +343,9 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
     };
     void load();
     const timer = window.setInterval(load, 5000);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    const onVisibility = () => { if (!document.hidden) void load(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisibility); };
   }, [sessionId, visible]);
   // Fetch from the remote now and every 5 minutes so the incoming-commits arrow can appear.
   useEffect(() => {

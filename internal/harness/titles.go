@@ -70,7 +70,7 @@ func claudeTitleIn(projectsRoot, harnessSessionID string) string {
 	if err != nil || len(matches) == 0 {
 		return ""
 	}
-	return cleanTitle(lastModel(matches[0], claudeLineTitle))
+	return cleanTitle(lastModel(matches[0], claudeTitleReader))
 }
 
 // claudeLineTitle reads Claude Code's {"type":"ai-title","aiTitle":...} lines.
