@@ -111,7 +111,7 @@ without pressing Enter. Choosing Queue for an insert-only item opens an editable
 draft and adds nothing until you select Add. `description` is optional; a
 skill-linked item can fall back to the skill's description. Global and session
 presets both appear under **My prompts**. Only cookbook templates use a preset
-`group` field; cookbook skill groups come from the [library manifest](05-plugin-system.md#skill-library).
+`group` field; cookbook skills are grouped by their `metadata.sdlc-stage` or an explicit group in the [library manifest](05-plugin-system.md#skill-library).
 See the current
 [widget delivery notes](21-engineering-handoff.md#harness-widgets-implemented).
 The [V1 UI design](../v1/08-UI-Design.md#10-harness-widgets) is historical

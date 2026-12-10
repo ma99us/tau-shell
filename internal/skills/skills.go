@@ -89,9 +89,12 @@ func (groups *Groups) UnmarshalYAML(node *yaml.Node) error {
 type Skill struct {
 	Name        string
 	Description string
-	Source      string
-	root        fs.FS
-	dir         string
+	// Stage is the optional metadata.sdlc-stage; it names the skill's menu
+	// group when no manifest group assigns one.
+	Stage  string
+	Source string
+	root   fs.FS
+	dir    string
 }
 
 // Loaded is the content of one source: its skills and presets.
@@ -101,6 +104,7 @@ type Loaded struct {
 	Skills   []Skill
 	Presets  []presets.Preset
 	Groups   Groups
+	Order    []string
 	Warnings []string
 }
 
@@ -144,6 +148,7 @@ func Load(root fs.FS, kind, label string) Loaded {
 	}
 	loaded.Presets = manifest.Presets
 	loaded.Groups = manifest.Groups
+	loaded.Order = manifest.Skills
 	var extra []string
 	for key := range manifest.Extra {
 		extra = append(extra, key)
@@ -196,8 +201,21 @@ func Load(root fs.FS, kind, label string) Loaded {
 }
 
 type frontmatter struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
+	Name        string    `yaml:"name"`
+	Description string    `yaml:"description"`
+	Metadata    yaml.Node `yaml:"metadata"`
+}
+
+// stage reads metadata.sdlc-stage. Metadata is optional and free-form, so a
+// shape TauShell does not understand yields no stage instead of an error.
+func (meta frontmatter) stage() string {
+	var fields struct {
+		Stage string `yaml:"sdlc-stage"`
+	}
+	if meta.Metadata.Kind != yaml.MappingNode || meta.Metadata.Decode(&fields) != nil {
+		return ""
+	}
+	return strings.TrimSpace(fields.Stage)
 }
 
 func readSkill(root fs.FS, folder string) (Skill, error) {
@@ -226,7 +244,7 @@ func readSkill(root fs.FS, folder string) (Skill, error) {
 	if strings.TrimSpace(meta.Description) == "" {
 		return Skill{}, errors.New("missing description")
 	}
-	return Skill{Name: meta.Name, Description: strings.TrimSpace(meta.Description), root: root, dir: path.Join("skills", folder)}, nil
+	return Skill{Name: meta.Name, Description: strings.TrimSpace(meta.Description), Stage: meta.stage(), root: root, dir: path.Join("skills", folder)}, nil
 }
 
 // DirFS opens a disk folder as a source root.

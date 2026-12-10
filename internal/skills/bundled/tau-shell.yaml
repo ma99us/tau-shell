@@ -2,32 +2,41 @@ version: 1
 # Read by TauShell (https://github.com/ma99us/tau-shell). Optional for every other consumer.
 # Guide: tools/tau-shell/SETUP.md
 # skills: every skill TauShell offers from this repo. Only listed skills are exposed,
-# so add a line here when you add a folder under skills/.
+# so add a line here when you add a folder under skills/. Listed in AI SDLC stage order
+# (each SKILL.md's metadata.sdlc-stage); `Test-DocsLinks.ps1 -CheckSuite` checks it.
+# TauShell shows one menu group per stage, in this order; no `groups:` map is needed.
 skills:
-  - windows-screenshot
-  - android-screenshot
-  - github-pr-flow
-  - pr-to-main
+  # plan
+  - plan-only
+  - plan-critique
+  # build
   - plan-auto-work
-  - repository-cleanup
-  - repository-governance
   - flutter-upgrade
-  - copilot-quota-forecast
+  # verify
+  - pre-push
+  - triage
+  # ship
+  - git-commit
+  - pr-describe
+  - github-pr-flow
+  - pr-split
+  - pr-to-main
+  # govern
+  - repository-governance
+  - docs-governance
+  - docs-sync-audit
+  - repository-cleanup
+  # jira
   - jira-flow
   - jira-to-pr
+  - jira-review
+  - jira-ac-recheck
+  - jira-size
+  - jira-pi-planning
+  # util
+  - app-screenshot
   - plain-language
-  - docs-sync-audit
-  - git-commit
-  - plan-only
-groups:
-  Jira flows: [jira-flow, jira-to-pr]
-  PR flows: [github-pr-flow, pr-to-main, git-commit]
-  Code maintenance: [repository-cleanup, flutter-upgrade]
-  Repo governance: [repository-governance, docs-sync-audit]
-  Planning: [plan-only, plan-auto-work]
-  Screenshots: [windows-screenshot, android-screenshot]
-  Assistant tools: [copilot-quota-forecast, plain-language]
-  Templates: []
+  - copilot-quota-forecast
 # presets: prompt presets shown in TauShell; same fields as TauShell prompts.yaml.
 # `skill` hides a preset unless that skill is available to the session.
 # Text stays on one line because a newline would submit the prompt early.
@@ -44,9 +53,9 @@ presets:
     skill: github-pr-flow
     submit: true
   - name: Screenshot app
-    description: Capture a Windows app window by title.
-    text: Use the windows-screenshot skill to capture the app window
-    skill: windows-screenshot
+    description: Capture a Windows app window or an Android screen.
+    text: Use the app-screenshot skill to capture the app window
+    skill: app-screenshot
     submit: false
   - name: Cleanup proposal
     description: Identify safe repository cleanup options without changing files.
@@ -73,6 +82,16 @@ presets:
     text: "Use the plan-only skill to plan: <topic>"
     skill: plan-only
     submit: false
+  - name: Plan critique
+    description: Find the most serious gaps in a finished plan before approving it.
+    text: Use the plan-critique skill to find the gaps in the plan before I approve it
+    skill: plan-critique
+    submit: true
+  - name: Pre-push check
+    description: Self-review, analyze and test the changes before a push.
+    text: Use the pre-push skill to check my changes before I push
+    skill: pre-push
+    submit: true
   - name: Template - Bug investigation
     group: Templates
     description: Ask for the root cause and smallest safe fix, based on evidence.

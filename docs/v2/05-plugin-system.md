@@ -110,18 +110,22 @@ match wins: local folders (`skills.local_sources`), the applied GitHub snapshot
 (`skills.repo`, default the ai-cookbook repo; its `tau-shell.yaml` lists the
 exposed skills and prompt presets, with optional `skill:` gating), then the
 bundled snapshot (`internal/skills/bundled`, refreshed with
-`scripts/sync-cookbook-skills.ps1`). Skills the user already has personally
-(Claude `~/.claude/skills`, Copilot `~/.copilot/skills`, `~/.agents/skills`) are
-left out so the personal copy wins.
+`scripts/sync-cookbook-skills.ps1`). The bundled snapshot is only a fallback:
+once an applied snapshot loads at least one skill, the bundled one is left out,
+so skills the cookbook renamed or retired disappear with the update. Skills the
+user already has personally (Claude `~/.claude/skills`, Copilot
+`~/.copilot/skills`, `~/.agents/skills`) are left out so the personal copy wins.
 
-For desktop prompt groups, the manifest can declare `groups:` as an ordered
-mapping from domain names to skill IDs, for example `Jira flows: [jira-flow,
+Desktop prompt groups come from each skill's `metadata.sdlc-stage` in its
+`SKILL.md` (`ship` becomes **Ship**), ordered by the manifest's `skills:` list.
+The manifest can still declare `groups:` as an ordered mapping from domain
+names to skill IDs to override that, for example `Jira flows: [jira-flow,
 jira-to-pr]`. A source can place a skill in only one group. The highest
-priority source that assigns a skill wins. An unlinked preset can set its own
-`group:` (use an empty list in `groups:` to set its section order) and presets
-can supply a short `description:`. Ungrouped cookbook entries go in **Other**.
-If an older applied snapshot has an identical bundled prompt, TauShell fills
-in missing display metadata from the bundled copy without changing delivery.
+priority source that assigns a skill wins, and an explicit group beats a stage.
+An unlinked preset can set its own `group:` (use an empty list in `groups:` to
+set its section order) and presets can supply a short `description:`.
+Entries with neither a group nor a stage go in **Other**. A `metadata` value
+TauShell cannot read gives no stage; it never rejects the skill.
 Unknown top-level keys and references to unknown skills produce source
 warnings; invalid group definitions invalidate the source. Older TauShell
 versions reject these new keys, so update TauShell before applying a cookbook

@@ -167,7 +167,13 @@ func (l *Library) sources() []Loaded {
 	applied := l.appliedSHALocked()
 	l.mu.Unlock()
 	if applied != "" {
-		sources = append(sources, Load(DirFS(l.snapshotDir(applied)), SourceCookbook, "cookbook "+short(applied)))
+		cookbook := Load(DirFS(l.snapshotDir(applied)), SourceCookbook, "cookbook "+short(applied))
+		sources = append(sources, cookbook)
+		// The applied snapshot replaces the bundled one: merging both would
+		// keep offering skills the cookbook has since renamed or retired.
+		if len(cookbook.Skills) > 0 {
+			return sources
+		}
 	}
 	sources = append(sources, Load(l.bundled, SourceBundled, "bundled "+short(l.bundledSHA())))
 	return sources
@@ -320,34 +326,9 @@ func mergePresets(sources []Loaded) []presets.Preset {
 	return merged
 }
 
-func menuPresets(sources []Loaded) []presets.Preset {
-	merged := mergePresets(sources)
-	// Older applied snapshots may have the same prompt without its display
-	// metadata. Only inherit metadata for matching bundled prompt content.
-	bundled := map[string]presets.Preset{}
-	for _, source := range sources {
-		if source.Kind == SourceBundled {
-			for _, preset := range source.Presets {
-				bundled[preset.Name] = preset
-			}
-		}
-	}
-	for i := range merged {
-		preset := &merged[i]
-		base, ok := bundled[preset.Name]
-		if !ok || preset.Text != base.Text || preset.Skill != base.Skill {
-			continue
-		}
-		if preset.Group == "" {
-			preset.Group = base.Group
-		}
-		if preset.Description == "" {
-			preset.Description = base.Description
-		}
-	}
-	return merged
-}
-
+// mergeGroups assigns each skill one menu group. Explicit manifest groups win,
+// highest-precedence source first; a skill no group names falls back to its
+// metadata.sdlc-stage, with stage groups ordered by the manifest skill lists.
 func mergeGroups(sources []Loaded, skills []Skill) (order []string, assigned map[string]string, warnings []string) {
 	known := map[string]bool{}
 	for _, skill := range skills {
@@ -369,7 +350,37 @@ func mergeGroups(sources []Loaded, skills []Skill) (order []string, assigned map
 			}
 		}
 	}
+	stages := map[string]string{}
+	for _, skill := range skills {
+		stages[skill.Name] = stageGroup(skill.Stage)
+	}
+	for _, source := range sources {
+		names := append([]string(nil), source.Order...)
+		for _, skill := range source.Skills {
+			names = append(names, skill.Name)
+		}
+		for _, name := range names {
+			group := stages[name]
+			if group == "" || assigned[name] != "" {
+				continue
+			}
+			assigned[name] = group
+			if !seen[group] {
+				order = append(order, group)
+				seen[group] = true
+			}
+		}
+	}
 	return order, assigned, warnings
+}
+
+// stageGroup turns a stage such as "ship" into the group name "Ship". A value
+// that is not a plain lowercase word gives no group.
+func stageGroup(stage string) string {
+	if len(stage) > 40 || !namePattern.MatchString(stage) {
+		return ""
+	}
+	return strings.ToUpper(stage[:1]) + stage[1:]
 }
 
 // PromptMenu reads one set of sources for both the skill metadata and presets.
@@ -402,7 +413,7 @@ func (l *Library) PromptMenu(harness string, attached []string) ([]presets.Prese
 		available[skill.Name] = true
 		entries = append(entries, entry)
 	}
-	return menuPresets(sources), order, entries, available
+	return mergePresets(sources), order, entries, available
 }
 
 // Prepare materializes the enabled skills for a harness and returns the

@@ -14,7 +14,9 @@ marked `submit: false`.
 
 - Local global and session presets are always in **My prompts**, listed
   first. Cookbook skill presets inherit explicit domain groups from the
-  manifest's ordered `groups:` map. Unlinked cookbook presets can set
+  manifest's ordered `groups:` map, else the skill's declared
+  `metadata.sdlc-stage` (amended 2026-12-10: the cookbook groups by SDLC
+  stage). Unlinked cookbook presets can set
   `group:` directly. Unassigned entries go in **Other**, listed last. TauShell
   does not infer domains from names or descriptions.
 - Show an optional one-line `description`, falling back to the linked
@@ -41,6 +43,8 @@ marked `submit: false`.
    assignments by source precedence, and warn on unknown skill references
    after merging. Fill in missing display metadata for unchanged prompts
    in earlier cookbook snapshots from their identical bundled copies.
+   (Removed 2026-12-10: the cookbook now carries the descriptions and the
+   Templates group itself, and an applied snapshot replaces the bundled one.)
 2. Build a typed desktop menu response using the skills actually attached
    by the session host. Preserve preset overrides, provide stable row IDs,
    and avoid generating a starter that duplicates an existing preset.

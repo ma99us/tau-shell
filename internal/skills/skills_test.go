@@ -14,8 +14,6 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
-
-	"github.com/ma99us/tau-shell/internal/presets"
 )
 
 func skillFS(files map[string]string) fstest.MapFS {
@@ -101,20 +99,40 @@ func TestMergeGroupsPreservesSourcePrecedence(t *testing.T) {
 	}
 }
 
-func TestMenuPresetsBackfillsOnlyMatchingBundledPrompts(t *testing.T) {
-	sources := []Loaded{
-		{Kind: SourceCookbook, Presets: []presets.Preset{
-			{Name: "Match", Text: "Same prompt", Group: "Source group"},
-			{Name: "Changed", Text: "New prompt"},
-		}},
-		{Kind: SourceBundled, Presets: []presets.Preset{
-			{Name: "Match", Text: "Same prompt", Group: "Templates", Description: "Bundled hint"},
-			{Name: "Changed", Text: "Old prompt", Description: "Old hint"},
-		}},
+func TestMergeGroupsFallsBackToStageInManifestOrder(t *testing.T) {
+	fsys := skillFS(map[string]string{
+		"tau-shell.yaml":          "version: 1\nskills: [ship-it, plan-it, odd, plain]\ngroups:\n  Pinned: [ship-it]\n",
+		"skills/ship-it/SKILL.md": "---\nname: ship-it\ndescription: s\nmetadata:\n  sdlc-stage: ship\n---\n",
+		"skills/plan-it/SKILL.md": "---\nname: plan-it\ndescription: p\nmetadata:\n  sdlc-stage: plan\n---\n",
+		"skills/odd/SKILL.md":     "---\nname: odd\ndescription: o\nmetadata: free text\n---\n",
+		"skills/plain/SKILL.md":   "---\nname: plain\ndescription: n\nmetadata:\n  sdlc-stage: Not A Stage\n---\n",
+	})
+	loaded := Load(fsys, SourceCookbook, "cookbook")
+	if len(loaded.Skills) != 4 || len(loaded.Warnings) != 0 {
+		t.Fatalf("free-form metadata must not reject a skill: %+v", loaded)
 	}
-	list := menuPresets(sources)
-	if len(list) != 2 || list[0].Group != "Source group" || list[0].Description != "Bundled hint" || list[1].Description != "" {
-		t.Fatalf("presets = %+v", list)
+	order, assigned, _ := mergeGroups([]Loaded{loaded}, Merge([]Loaded{loaded}))
+	if want := []string{"Pinned", "Plan"}; !slices.Equal(order, want) {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+	if assigned["ship-it"] != "Pinned" || assigned["plan-it"] != "Plan" || assigned["odd"] != "" || assigned["plain"] != "" {
+		t.Fatalf("assigned = %v", assigned)
+	}
+}
+
+func TestBundledSkillsGroupByStage(t *testing.T) {
+	library, err := NewLibrary(t.TempDir(), Config{Enabled: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, order, entries, _ := library.PromptMenu("copilot-cli", []string{"plan-only", "jira-flow"})
+	if len(order) == 0 || order[0] != "Plan" || len(entries) != 2 {
+		t.Fatalf("order = %v, entries = %+v", order, entries)
+	}
+	for _, preset := range library.Presets() {
+		if preset.Description == "" {
+			t.Fatalf("bundled preset %q has no description", preset.Name)
+		}
 	}
 }
 
@@ -124,7 +142,7 @@ func TestPromptMenuOnlyOffersSkillsAttachedToTheLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, entries, available := library.PromptMenu("copilot-cli", []string{"jira-flow"})
-	if len(entries) != 1 || !entries[0].Attached || entries[0].Group != "Jira flows" || !available["jira-flow"] {
+	if len(entries) != 1 || !entries[0].Attached || entries[0].Group != "Jira" || !available["jira-flow"] {
 		t.Fatalf("attached skill not offered: %+v, %v", entries, available)
 	}
 	_, _, entries, available = library.PromptMenu("opencode", nil)
@@ -178,7 +196,7 @@ func TestLibraryPrepareSkipsPersonalAndDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := library.SetEnabled("windows-screenshot", false); err != nil {
+	if err := library.SetEnabled("app-screenshot", false); err != nil {
 		t.Fatal(err)
 	}
 	dir, names, _, err := library.Prepare("claude-code", "claude-launch")
@@ -186,7 +204,7 @@ func TestLibraryPrepareSkipsPersonalAndDisabled(t *testing.T) {
 		t.Fatalf("prepare: %q %v", dir, err)
 	}
 	for _, name := range names {
-		if name == "pr-to-main" || name == "windows-screenshot" {
+		if name == "pr-to-main" || name == "app-screenshot" {
 			t.Fatalf("%s must be skipped, got %v", name, names)
 		}
 	}
@@ -217,7 +235,7 @@ func TestLibraryPrepareSkipsPersonalAndDisabled(t *testing.T) {
 	}
 	reopened, _ := NewLibrary(filepath.Join(home, "tau"), config, nil)
 	for _, entry := range reopened.List("claude-code") {
-		if entry.Name == "windows-screenshot" && entry.Enabled {
+		if entry.Name == "app-screenshot" && entry.Enabled {
 			t.Fatal("disabled state must persist")
 		}
 	}
@@ -230,7 +248,7 @@ func TestNewLibraryRejectsInvalidStateWithoutOverwritingIt(t *testing.T) {
 	t.Run("malformed JSON", func(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "skills-state.json")
-		original := []byte(`{"disabled":["windows-screenshot"],`)
+		original := []byte(`{"disabled":["app-screenshot"],`)
 		if err := os.WriteFile(path, original, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -266,12 +284,12 @@ func TestSetEnabledKeepsMemoryAndPersistedStateWhenSaveFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	library.dir = filepath.Join(blocker, "tau")
-	if err := library.SetEnabled("windows-screenshot", false); err == nil {
+	if err := library.SetEnabled("app-screenshot", false); err == nil {
 		t.Fatal("expected preference persistence to fail")
 	}
-	assertSkillEnabled(t, library, "windows-screenshot", true)
+	assertSkillEnabled(t, library, "app-screenshot", true)
 	library.dir = dir
-	if err := library.SetEnabled("windows-screenshot", false); err != nil {
+	if err := library.SetEnabled("app-screenshot", false); err != nil {
 		t.Fatalf("retry preference persistence: %v", err)
 	}
 
@@ -279,7 +297,7 @@ func TestSetEnabledKeepsMemoryAndPersistedStateWhenSaveFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSkillEnabled(t, reopened, "windows-screenshot", false)
+	assertSkillEnabled(t, reopened, "app-screenshot", false)
 }
 
 func TestConcurrentSetEnabledPersistsBothChanges(t *testing.T) {
@@ -293,7 +311,7 @@ func TestConcurrentSetEnabledPersistsBothChanges(t *testing.T) {
 	start := make(chan struct{})
 	errorsFound := make(chan error, 2)
 	var group sync.WaitGroup
-	for _, name := range []string{"windows-screenshot", "repository-cleanup"} {
+	for _, name := range []string{"app-screenshot", "repository-cleanup"} {
 		group.Add(1)
 		go func(name string) {
 			defer group.Done()
@@ -309,14 +327,14 @@ func TestConcurrentSetEnabledPersistsBothChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"windows-screenshot", "repository-cleanup"} {
+	for _, name := range []string{"app-screenshot", "repository-cleanup"} {
 		assertSkillEnabled(t, library, name, false)
 	}
 	reopened, err := NewLibrary(dir, config, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"windows-screenshot", "repository-cleanup"} {
+	for _, name := range []string{"app-screenshot", "repository-cleanup"} {
 		assertSkillEnabled(t, reopened, name, false)
 	}
 }
@@ -464,6 +482,9 @@ func TestLibraryCheckApplyAndFallback(t *testing.T) {
 	found := false
 	for _, entry := range library.List("claude-code") {
 		found = found || (entry.Name == "alpha" && entry.Source == SourceCookbook)
+		if entry.Source == SourceBundled {
+			t.Fatalf("an applied cookbook must replace the bundled skills, got %q from bundled", entry.Name)
+		}
 	}
 	if !found {
 		t.Fatal("applied cookbook skill missing from list")
