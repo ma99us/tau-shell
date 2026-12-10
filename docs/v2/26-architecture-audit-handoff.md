@@ -9,7 +9,7 @@ ARCH-008) is recorded in the
 [engineering handoff](21-engineering-handoff.md#architecture-audit-follow-ups-2026-12-08).
 
 This is the continuation handoff for
-[the read-only architecture audit](../../.github/skills/repository-governance/references/CODE-01-ARCHITECTURE-AUDIT.md).
+[the read-only architecture audit](../../internal/skills/bundled/skills/repository-governance/references/CODE-01-ARCHITECTURE-AUDIT.md).
 The audit did not implement its recommendations. This document and its link
 from the [engineering handoff](21-engineering-handoff.md) are documentation
 only. Recheck the current code, tests, and workspace before acting: file

@@ -52,6 +52,7 @@
 
 ## Documentation workflow
 
-- [Repository governance skill](../.github/skills/repository-governance/SKILL.md):
-  generic, ordered architecture and documentation workflows. Repository-specific
-  requirements remain in [AGENTS.md](../AGENTS.md).
+- [Repository governance skill](../internal/skills/bundled/skills/repository-governance/SKILL.md)
+  (architecture) and [docs governance skill](../internal/skills/bundled/skills/docs-governance/SKILL.md)
+  (documentation): generic, ordered workflows from the ai-cookbook skill suite, served by
+  TauShell itself. Repository-specific requirements remain in [AGENTS.md](../AGENTS.md).
