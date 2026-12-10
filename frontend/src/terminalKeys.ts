@@ -1,5 +1,11 @@
 export const claudeShiftEnterCSIu = "\x1b[13;2u";
 
+// Ctrl+Enter is TauShell's queue shortcut and never reaches the harness: if the typed
+// prompt cannot be read, passing it through would let the harness submit it instead.
+export function isQueueShortcut(event: Pick<globalThis.KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey">): boolean {
+  return event.key === "Enter" && event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
+}
+
 // Claude Code expects modified Enter as CSI-u; plain Enter remains the default submit key.
 export function claudeModifiedEnterInput(event: Pick<globalThis.KeyboardEvent, "type" | "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey">, tool: string): string | null {
   if (tool !== "claude-code") return null;

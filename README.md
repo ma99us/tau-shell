@@ -45,7 +45,9 @@ TauShell -> ConPTY -> wsl.exe -> AI harness inside a WSL2 distro (experimental)
   TauShell sends one prompt at a time when a supported harness is confirmed
   idle. It does not answer permission prompts or replace unsent text.
   Press Ctrl+Enter in the terminal to move the text you typed into the queue
-  instead of sending it (not yet verified against each harness).
+  instead of sending it. Ctrl+Enter never submits to the harness; if TauShell
+  cannot read the whole typed text (for example, a very long Copilot draft),
+  it shows a notice, leaves the text in place and sends nothing.
   Right-click a saved prompt and choose Queue. Prompts marked **Edit first**
   open a draft instead, so you can finish them before selecting Add.
   Queued prompts are saved locally and survive restarts; after a restart the queue stays paused until you press Send in the queue popup.

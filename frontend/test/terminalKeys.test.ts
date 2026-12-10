@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeModifiedEnterInput, claudeShiftEnterCSIu, finishImagePaste, pasteFromClipboard, type ClipboardAccess } from "../src/terminalKeys.ts";
+import { claudeModifiedEnterInput, claudeShiftEnterCSIu, finishImagePaste, isQueueShortcut, pasteFromClipboard, type ClipboardAccess } from "../src/terminalKeys.ts";
+
+test("only plain Ctrl+Enter is the queue shortcut, for every harness", () => {
+  const key = (over: Partial<KeyboardEvent>) => ({ key: "Enter", ctrlKey: true, shiftKey: false, altKey: false, metaKey: false, ...over });
+  assert.equal(isQueueShortcut(key({})), true);
+  assert.equal(isQueueShortcut(key({ ctrlKey: false })), false);
+  assert.equal(isQueueShortcut(key({ shiftKey: true })), false);
+  assert.equal(isQueueShortcut(key({ altKey: true })), false);
+  assert.equal(isQueueShortcut(key({ key: "a" })), false);
+});
 
 type KeyEvent = Pick<globalThis.KeyboardEvent, "type" | "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey">;
 

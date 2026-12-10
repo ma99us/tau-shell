@@ -11,7 +11,7 @@ import { IdeButton } from "./ideButton";
 import { useDismiss } from "./useDismiss";
 import { gitStatus } from "./gitStatus";
 import { theme } from "./theme/theme";
-import { combineSignal, composeInjection, controlSendPlan, freshLogState, planSend, promptKind, readDraft, readHarnessSignal } from "./attention";
+import { combineSignal, composeInjection, controlSendPlan, freshLogState, planSend, promptKind, readDraft, readHarnessSignal, readQueueDraft } from "./attention";
 import { SessionUsage, formatTokens, formatUSD, hasUsage, usageTooltip } from "./usage";
 import { HarnessIcon } from "./harnessIcons";
 import { HarnessToolbar, InterruptButton, sendNotice, type SendFn } from "./harnessActions";
@@ -25,7 +25,7 @@ import { reportFrontendFailure, isStoppedSessionError } from "./errors";
 import { Sep, sessionColorStyle, statusLabel } from "./sessionVisuals";
 import { isExpensiveModel } from "./modelTier";
 import { clearPollFailure, shouldReportPollFailure } from "./polling";
-import { claudeModifiedEnterInput, finishImagePaste, pasteFromClipboard, type ClipboardAccess } from "./terminalKeys";
+import { claudeModifiedEnterInput, finishImagePaste, isQueueShortcut, pasteFromClipboard, type ClipboardAccess } from "./terminalKeys";
 
 export const terminalInstances = new Map<string, Terminal>();
 export const lastInputAt = new Map<string, number>();
@@ -80,19 +80,18 @@ const nativeClipboard: ClipboardAccess = { readText: () => window.runtime.Clipbo
 // Windows Terminal convention: Ctrl+C copies only when text is selected (otherwise it is ^C
 // for the harness); Ctrl+V and Ctrl+Shift+C/V always paste/copy. Uses the native clipboard
 // because WebView2's navigator.clipboard needs a permission prompt.
-function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal, tool: string, imagePasteInput: () => string | undefined, onError: (error: unknown) => void, onQueueDraft: () => boolean): boolean {
+function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal, tool: string, imagePasteInput: () => string | undefined, onError: (error: unknown) => void, onQueueDraft: () => void): boolean {
   const claudeModifiedEnter = claudeModifiedEnterInput(event, tool);
   if (claudeModifiedEnter !== null) {
     event.preventDefault();
     if (claudeModifiedEnter) terminal.input(claudeModifiedEnter, true);
     return false;
   }
-  // Ctrl+Enter moves the typed prompt into the queue instead of sending it; with nothing typed it passes through.
-  if (event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key === "Enter") {
-    // xterm calls this for keydown, keypress and keyup; queue only once.
-    if (event.type !== "keydown") return false;
-    if (!onQueueDraft()) return true;
+  // Ctrl+Enter moves the typed prompt into the queue and is never passed to the harness.
+  if (isQueueShortcut(event)) {
     event.preventDefault();
+    // xterm calls this for keydown, keypress and keyup; queue only once.
+    if (event.type === "keydown") onQueueDraft();
     return false;
   }
   // App shortcuts (tab switching, command palette) are handled at window level; the terminal must not consume them.
@@ -118,12 +117,23 @@ function handleClipboardKey(event: globalThis.KeyboardEvent, terminal: Terminal,
 }
 
 // Moves the text typed in the harness input into the session's prompt queue and clears the input.
-// Returns false when there is nothing to move, so the key passes through to the harness.
+// Returns false, with a notice, when no typed prompt could be read; nothing is sent then.
 export function queueTypedPrompt(session: Session, notify: (message: string) => void, running = session.runningHere): boolean {
   const terminal = terminalInstances.get(session.id);
-  if (!terminal || !running) return false;
-  const draft = readDraft(terminal).trim();
-  if (!draft) return false;
+  if (!terminal || !running) {
+    notify("Nothing queued: the session is not running here.");
+    return false;
+  }
+  const { text, clipped } = readQueueDraft(terminal);
+  const draft = text.trim();
+  if (!draft) {
+    notify("Nothing queued: TauShell could not read a typed prompt. Use the Queue panel to add it.");
+    return false;
+  }
+  if (clipped) {
+    notify("Nothing queued: the prompt is too long to read from the screen. Use the Queue panel to add it.");
+    return false;
+  }
   enqueuePrompt(session.id, draft);
   // Backspaces work in every text input; extra ones on an empty input do nothing.
   terminal.input("\x7f".repeat(draft.length + 2), true);
@@ -394,7 +404,7 @@ export function TerminalPane({ session, visible, busy, harness, onSend, onNotice
       terminal.onBinary((data) => { void app().WriteTerminalBinary(session.id, btoa(data)).catch((err) => onError(err)); });
       terminal.attachCustomKeyEventHandler((event) => handleClipboardKey(event, terminal!, session.tool, () => terminalLiveState.get(session.id)?.imagePasteInput, onError, () => {
         const live = terminalLiveState.get(session.id);
-        return queueTypedPrompt(session, (message) => live?.notify(message), live?.running ?? false);
+        queueTypedPrompt(session, (message) => live?.notify(message), live?.running ?? false);
       }));
       // Harnesses with their own mouse selection (Copilot CLI) copy through OSC 52.
       terminal.parser.registerOscHandler(52, (payload) => {

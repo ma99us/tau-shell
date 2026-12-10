@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Terminal } from "@xterm/xterm";
-import { answerPlan, attentionEdge, composeInjection, controlSendPlan, copilotPermission, hasCueSignal, highlightedIsYes, nextActivity, planSend, promptKind, readHarnessSignal, reportedState, staleWorkingMs, workingWindowMs } from "../src/attention.ts";
+import { answerPlan, attentionEdge, composeInjection, controlSendPlan, copilotPermission, hasCueSignal, highlightedIsYes, nextActivity, planSend, promptKind, readDraft, readHarnessSignal, readQueueDraft, reportedState, staleWorkingMs, workingWindowMs } from "../src/attention.ts";
 import { hasActivityReader, setHarnesses, type HarnessInfo } from "../src/harnesses.ts";
 
 // The same JSON the host serves; a Go test keeps it equal to the built-in manifests.
@@ -82,6 +82,58 @@ function fakeTerminal(rows: string[]): Terminal {
     buffer: { active: { baseY: 0, getLine: (index: number) => rows[index] === undefined ? undefined : { translateToString: () => rows[index] } } },
   } as unknown as Terminal;
 }
+
+// Cell-level fake for the draft readers; `dim` marks rows drawn as placeholder text.
+function cellTerminal(rows: string[], dim = new Set<number>()): Terminal {
+  const line = (y: number) => {
+    const chars = Array.from(rows[y]);
+    return {
+      length: chars.length,
+      translateToString: () => rows[y].replace(/\s+$/, ""),
+      getCell: (x: number) => chars[x] === undefined ? undefined : { getChars: () => chars[x], isDim: () => dim.has(y), isInverse: () => false },
+    };
+  };
+  return {
+    rows: rows.length,
+    buffer: { active: { baseY: 0, getNullCell: () => ({}), getLine: (y: number) => rows[y] === undefined ? undefined : line(y) } },
+  } as unknown as Terminal;
+}
+
+const rule = "\u2500".repeat(60);
+const copilotScreen = (input: string[], height = 40) => {
+  const footer = [rule, ...input, rule, " Interactive \u00B7 Manual Approval \u00B7 @ files/sessions"];
+  return [...Array<string>(height - footer.length).fill(""), ...footer];
+};
+
+test("Copilot drafts are read across wrapped rows, even when taller than 12 rows", () => {
+  const wrapped = cellTerminal(copilotScreen(["\u276F review the changes on this", "  branch and list any bugs"]));
+  assert.deepEqual(readQueueDraft(wrapped), { text: "review the changes on this branch and list any bugs", clipped: false });
+  const tall = cellTerminal(copilotScreen(["\u276F row 0", ...Array.from({ length: 14 }, (_, index) => `  row ${index + 1}`)]));
+  assert.equal(readDraft(tall), Array.from({ length: 15 }, (_, index) => `row ${index}`).join(" "));
+  assert.equal(readQueueDraft(tall).clipped, false);
+  assert.equal(readDraft(cellTerminal(copilotScreen(["\u276F"]))), "");
+});
+
+test("a Copilot input box at its height cap is flagged as possibly clipped", () => {
+  // At 40 rows Copilot stops growing the box at 18 rows and scrolls the draft.
+  const capped = cellTerminal(copilotScreen(["\u276F part", ...Array<string>(17).fill("  more")]));
+  assert.equal(readQueueDraft(capped).clipped, true);
+  // Other checks must still see a draft, so the queue and preset sends wait.
+  assert.notEqual(readDraft(capped), "");
+});
+
+test("suggestion popups above the Copilot input are not read as the draft", () => {
+  const popup = cellTerminal(copilotScreen(["\u276F review the changes in @"]).map((row, index, all) =>
+    index === all.length - 8 ? "  \u276F @C:\\work\\project\\" : row));
+  assert.equal(readDraft(popup), "review the changes in @");
+});
+
+test("without the ruled layout the single-row reader still applies", () => {
+  const plain = cellTerminal(["", "> fix the tests", "", "  ? for shortcuts"]);
+  assert.deepEqual(readQueueDraft(plain), { text: "fix the tests", clipped: false });
+  const placeholder = cellTerminal(["", "> Try \"edit file\"", ""], new Set([1]));
+  assert.equal(readDraft(placeholder), "");
+});
 
 const idle = { working: false, input: false, unseen: false };
 const busy = { working: true, input: false, unseen: false };

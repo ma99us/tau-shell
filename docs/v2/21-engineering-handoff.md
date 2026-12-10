@@ -152,7 +152,20 @@ Open gaps are tracked only in [`docs/wsl/06-backlog.md`](../wsl/06-backlog.md)
   and "Queue"; Queue appends the preset text through the same
   `enqueuePrompt` path as the Queue menu, so the usual idle, draft and
   permission-prompt guards apply (disabled for harnesses without an idle
-  cue). Not verified in a real window. Copilot
+  cue). Not verified in a real window. Ctrl+Enter in the terminal (all
+  harnesses) moves the typed draft to the queue and is never passed to the
+  harness. Earlier builds passed it through whenever the draft read as
+  empty, and xterm sends Ctrl+Enter as a plain Enter, so the prompt was
+  submitted. Copilot CLI 1.0.124 drafts were captured through ConPTY
+  (2026-12-10, disposable folder, nothing submitted) and replayed in a
+  headless xterm. The input sits between two full-width rules, with wrapped
+  rows indented; the old reader saw only the first row and scanned 12 rows,
+  so a tall draft read as empty. The ruled reader reads every row. The box
+  stops growing at rows/2 - 2 rows (24, 40 and 60-row terminals) and then
+  scrolls, hiding part of the draft, so a box at that height is refused
+  with a notice instead of being queued. Short and wrapped drafts were cleared
+  by the queue's Backspaces; a draft at the cap was not. Not verified in a
+  real TauShell window. Copilot
   sends only topic titles, no BEL/OSC 9/777/133.
   Frontend unit tests cover attention helpers and shared send planning; React
   component and packaged-widget lifecycle behavior does not yet have direct

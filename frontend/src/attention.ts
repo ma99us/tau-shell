@@ -183,9 +183,69 @@ function readOpenCodeDraft(terminal: Terminal): string | undefined {
   return undefined;
 }
 
+// Typed text of one row from column `from`, skipping dim placeholder and inverse cursor cells.
+function rowText(line: NonNullable<ReturnType<Terminal["buffer"]["active"]["getLine"]>>, from: number, cell: ReturnType<Terminal["buffer"]["active"]["getNullCell"]>): string {
+  let text = "";
+  for (let x = from; x < line.length; x++) {
+    const current = line.getCell(x, cell);
+    if (!current || current.isDim() || current.isInverse()) continue;
+    text += current.getChars() || " ";
+  }
+  return text;
+}
+
+const inputRule = /^\s*\u2500{20,}\s*$/;
+const inputMarker = /^\s*[>\u276F\u203A](?:\s|$)/;
+
+export type DraftRead = { text: string; clipped: boolean };
+
+// Copilot CLI (verified on 1.0.124) draws the input between two full-width rules:
+// the first row starts with the marker and wrapped rows are indented. Reads every
+// row, so a long draft is neither cut to its first row nor missed when it is taller
+// than the fallback's scan window. The box stops growing at rows/2 - 2 rows (measured
+// at 24, 40 and 60 rows) and then scrolls, so a box that tall may hide part of the
+// draft: `clipped`. Undefined when that layout is not on screen.
+function readRuledDraft(terminal: Terminal): DraftRead | undefined {
+  const buffer = terminal.buffer.active;
+  const end = buffer.baseY + terminal.rows;
+  const top = buffer.baseY;
+  const cell = buffer.getNullCell();
+  const lineText = (y: number) => buffer.getLine(y)?.translateToString(true) ?? "";
+  let bottom = -1;
+  for (let y = end - 1; y >= Math.max(top, end - 6); y--) {
+    if (inputRule.test(lineText(y))) { bottom = y; break; }
+  }
+  if (bottom < 0) return undefined;
+  for (let y = bottom - 1; y >= top; y--) {
+    if (!inputRule.test(lineText(y))) continue;
+    if (y === bottom - 1) return undefined;
+    const first = buffer.getLine(y + 1);
+    const marker = first && inputMarker.exec(first.translateToString(true));
+    if (!first || !marker) return undefined;
+    const rows = [rowText(first, marker[0].length, cell)];
+    for (let row = y + 2; row < bottom; row++) {
+      const line = buffer.getLine(row);
+      if (line) rows.push(rowText(line, 0, cell));
+    }
+    const text = rows.map((part) => part.trim()).filter(Boolean).join(" ");
+    return { text, clipped: text !== "" && bottom - y - 1 >= Math.floor(terminal.rows / 2) - 2 };
+  }
+  return undefined;
+}
+
+// The draft to move into the queue. `clipped` means the harness may be showing only
+// part of it, so it must not be queued or cleared from the screen.
+export function readQueueDraft(terminal: Terminal): DraftRead {
+  const openCode = readOpenCodeDraft(terminal);
+  if (openCode !== undefined) return { text: openCode, clipped: false };
+  return readRuledDraft(terminal) ?? { text: readDraft(terminal), clipped: false };
+}
+
 export function readDraft(terminal: Terminal): string {
   const openCode = readOpenCodeDraft(terminal);
   if (openCode !== undefined) return openCode;
+  const ruled = readRuledDraft(terminal);
+  if (ruled !== undefined) return ruled.text;
   const buffer = terminal.buffer.active;
   const end = buffer.baseY + terminal.rows;
   const cell = buffer.getNullCell();
