@@ -69,7 +69,8 @@ pwsh scripts\sync-cookbook-skills.ps1             # rewrites bundled/ and SOURCE
 pwsh scripts\sync-cookbook-skills.ps1 -Check      # must print "Bundled skills match the cookbook."
 ```
 
-The script copies only the skills listed in `tau-shell.yaml`, normalizes text
+The script copies only the skills listed in `tau-shell.yaml`, leaves out Python
+caches (`__pycache__/`, `*.pyc`), normalizes text
 files to LF UTF-8, and refuses NUL or non-UTF-8 text files.
 
 ## 6. Verify

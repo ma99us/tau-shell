@@ -61,6 +61,9 @@ try {
     if (-not (Test-Path (Join-Path $source 'SKILL.md'))) { throw "Skill $name has no SKILL.md" }
     Copy-Item -Recurse $source "$stage\skills\$name"
   }
+  # Local interpreter caches are never part of a skill, even when a checkout has them.
+  Get-ChildItem -Recurse -Force -Directory "$stage\skills" -Filter '__pycache__' | Remove-Item -Recurse -Force
+  Get-ChildItem -Recurse -Force -File "$stage\skills" -Filter '*.pyc' | Remove-Item -Force
   # Normalize only allowlisted UTF-8 text files; all other content stays binary.
   Get-ChildItem -Recurse -File $stage | ForEach-Object {
     $normalized = Get-SnapshotBytes $_.FullName -NormalizeText
