@@ -110,7 +110,8 @@ match wins: local folders (`skills.local_sources`), the applied GitHub snapshot
 (`skills.repo`, default the ai-cookbook repo; its `tau-shell.yaml` lists the
 exposed skills and prompt presets, with optional `skill:` gating), then the
 bundled snapshot (`internal/skills/bundled`, refreshed with
-`scripts/sync-cookbook-skills.ps1`). The bundled snapshot is only a fallback:
+`scripts/sync-cookbook-skills.ps1`; follow the
+[cookbook skill sync playbook](30-cookbook-skill-sync.md)). The bundled snapshot is only a fallback:
 once an applied snapshot loads at least one skill, the bundled one is left out,
 so skills the cookbook renamed or retired disappear with the update. Skills the
 user already has personally (Claude `~/.claude/skills`, Copilot

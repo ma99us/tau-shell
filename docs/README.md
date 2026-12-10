@@ -27,6 +27,8 @@
 ## Recipes and verification
 
 - [Adding a harness](v2/23-adding-a-harness.md): implementation recipe.
+- [Cookbook skill sync](v2/30-cookbook-skill-sync.md): playbook for refreshing
+  the bundled ai-cookbook skills after cookbook changes, with a sync log.
 - [UI design system](v2/25-ui-design-system.md): shipped Phase 1 visual
   language and UI decisions.
 - [Claude Code verification plan](v2/24-claude-code-verification-plan.md):

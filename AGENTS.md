@@ -86,6 +86,7 @@ Read only what the task needs:
 | YAML, environment, prompt presets | [`18-yaml-schema`](docs/v2/18-yaml-schema.md), [`10-environment-management`](docs/v2/10-environment-management.md) |
 | WSL runtime, distros, WSL install | [`docs/wsl/README`](docs/wsl/README.md), [`02-design`](docs/wsl/02-design.md), [`06-backlog`](docs/wsl/06-backlog.md) |
 | Harness adapters, new harness | [`05-plugin-system`](docs/v2/05-plugin-system.md), [`23-adding-a-harness`](docs/v2/23-adding-a-harness.md), [`24-claude-code-verification-plan`](docs/v2/24-claude-code-verification-plan.md) |
+| Bundled skills, ai-cookbook sync | [`30-cookbook-skill-sync`](docs/v2/30-cookbook-skill-sync.md), [`05-plugin-system`](docs/v2/05-plugin-system.md#skill-library) |
 | Attention cues, alerts | [`08-attention-detection`](docs/v2/08-attention-detection.md), [`22-local-attention-notifications`](docs/v2/22-local-attention-notifications.md) |
 | UI, theme, workspaces | [`25-ui-design-system`](docs/v2/25-ui-design-system.md), [`19-workspaces`](docs/v2/19-workspaces.md) |
 | Git worktrees | [`27-git-worktrees`](docs/v2/27-git-worktrees.md) |
