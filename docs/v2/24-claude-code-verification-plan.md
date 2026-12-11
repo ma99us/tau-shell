@@ -246,7 +246,7 @@ results before acting. Keep any further change small and tested.
 |---|---|
 | T2 resume fails or loses state | Fix `ResumeArgs` or `Manager.start`; surface "could not resume" instead of implying success. |
 | T3 outcome | Claude `resumeCheck` in `internal/harness/adapter.go` plus `resume_test.go` case. |
-| T4/T5 | Claude branches in `frontend/src/attention.ts` (title first, last two rows second); update `docs/v2/21-engineering-handoff.md` state-icon text. |
+| T4/T5 | Claude branches in `frontend/src/attention.ts` (title first, last two rows second); update `docs/v2/08-attention-detection.md` state-icon text. |
 | T6 | Claude `gracefulExit` steps; adapter test; shutdown smoke. |
 | T7/T8 | Spec `Capabilities`, tested range, default args. |
 | T9 | Terminal defects per `15-terminal-rendering.md`. |

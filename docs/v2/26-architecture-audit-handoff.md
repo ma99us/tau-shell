@@ -5,8 +5,8 @@ architecture specification.
 **Audit snapshot:** 2026-10-31. **Follow-up:** Implementation updates through
 2026-11-01 are recorded below; revalidate remaining findings against the
 current checkout before acting. A later audit (2026-12-08, ARCH-001 to
-ARCH-008) is recorded in the
-[engineering handoff](21-engineering-handoff.md#architecture-audit-follow-ups-2026-12-08).
+ARCH-008) is recorded in
+[Architecture audit follow-ups](#architecture-audit-follow-ups-2026-12-08).
 
 This is the continuation handoff for
 [the read-only architecture audit](../../internal/skills/bundled/skills/repository-governance/references/CODE-01-ARCHITECTURE-AUDIT.md).
@@ -22,6 +22,55 @@ finding sections are a record of completed or snapshot work, not current
 requirements. The lasting parts are "Starting context and safeguards",
 "Priority and dependencies" and "Validation baseline and next-pass checklist".
 Not default agent context.
+
+## Finding status (rechecked 2026-12-11)
+
+Each finding's code is present in the current tree; residual limits come from the
+updates below and were not re-tested.
+
+| Finding | Status | Code evidence | Residual limit |
+|---|---|---|---|
+| A1 resume-ID claims | Implemented | `internal/session/store.go` (`BEGIN IMMEDIATE` claim) | No live multi-harness race test; ambiguous folder matches stay unclaimed |
+| A2 skill state | Implemented | `internal/skills/library.go` | Frontend toggle ordering not component-tested |
+| A3 YAML edits and deletion | Implemented | `internal/session/config.go` (`.yaml.deleting` staging) | External-edit check is detect-before-replace, not OS compare-and-swap |
+| A4 launch locking | Implemented | `internal/sessionhost/manager_windows.go` | None recorded |
+| A5 shared lifecycle policy | Implemented | `internal/session/recovery_windows.go`, `internal/harness/discovery.go` | None recorded |
+| A6 documentation drift | Done (docs only) | Numbered v2 docs | Re-audited 2026-12-11 (docs-01) |
+| A7 clone and poll errors | Implemented | `frontend/src/polling.ts`, `frontend/src/home.tsx` | No live Wails GUI smoke |
+| A8 file replacement and LF sync | Implemented | `internal/fsutil/fsutil.go`, `scripts/sync-cookbook-skills.ps1` | Rollback branch not fault-injected |
+| A9 smaller items | Implemented | `internal/harness/adapter.go` | OpenCode usage stays a separate integration by design |
+
+## Architecture audit follow-ups (2026-12-08)
+
+A second read-only audit raised ARCH-001 to ARCH-008; all were approved and
+applied. Checks: frontend type check, 114 unit tests, token check and build;
+gofmt, go vet, full `go test ./...` and a production build. Not run: the race
+detector and a check in a real window.
+
+- ARCH-003, closing TauShell: shutdown failures and forced terminations show in
+  the closing progress popup (`ShutdownProgress` phase `failed`, row state
+  `failed`, `error`), not in second native dialogs. Native dialogs remain only
+  when the UI never loaded. Forced terminations hold the window for
+  `forcedShutdownHold` (2 s). Go tests cover both paths; not verified in a real
+  window.
+- ARCH-002 and ARCH-001: yes/no confirmations share `ConfirmDialog` and menus
+  share `useDismiss` (see the
+  [UI design system](25-ui-design-system.md#interaction-decisions)). Menus close
+  on `pointerdown`, not `mousedown`. Not verified in a real window.
+- ARCH-004: `TestHostEventsMatchFrontendSubscriptions`
+  (`cmd/taushell/events_windows_test.go`) fails when a Go event name and the
+  frontend subscriptions drift apart. `models-updated` is emitted but
+  deliberately unsubscribed (the model menu polls).
+- ARCH-006: removed the unused `GetGitBranch` binding and the unused
+  `bridge.ts` declarations for `PreviewSessionLaunch`, `PreviewSessionYAML` and
+  `CreateSession` (the Go methods stay; tests use them).
+- ARCH-008: `GetMobileStatus` reports an unreadable settings file in
+  `settingsError`; the Phone panel shows it instead of an empty address.
+- ARCH-005: `gitStatus.ts` shares `GetGitStatus` between the sidebar and the
+  top bar: one request per session in flight, results reused for 2 s, and reads
+  after a sync or fetch bypass the cache.
+- ARCH-007: all tracked text files are LF in the working tree (`.gitattributes`
+  already required it).
 
 ## A1 implementation update
 

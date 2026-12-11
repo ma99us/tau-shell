@@ -35,8 +35,40 @@ SOFTWARE.
 
 ## Simple Icons
 
-The Claude and GitHub Copilot marks in rontend/src/harnessIcons.tsx come from Simple Icons (<https://simpleicons.org>, CC0 1.0). The logos remain trademarks of their owners (Anthropic; GitHub/Microsoft; the OpenCode, Node.js and Git projects; Linux) and are used only to identify the tools.
+The Claude, GitHub Copilot, OpenCode, Node.js, Git, and Linux marks in
+`frontend/src/harnessIcons.tsx` come from Simple Icons
+(<https://simpleicons.org>, CC0 1.0). The logos remain trademarks of their
+owners (Anthropic; GitHub/Microsoft; OpenCode; the Node.js project; Git; Linux)
+and are used only to identify the tools.
 
+## github/awesome-copilot (bundled skills)
+
+The bundled `git-commit` and `docs-sync-audit` skills come from the
+ai-cookbook, which adapted them from <https://github.com/github/awesome-copilot>.
+
+```text
+MIT License
+
+Copyright GitHub, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## highlight.js
 

@@ -1,6 +1,6 @@
 # Conversations: New conversation, History and Resume (plan)
 
-Status: implemented 2026-11-25 (steps 2-7 done; step 1 spike done through the live tests; step 8 partial). See [`04-session-restoration`](04-session-restoration.md#conversations-the-harness-starts-itself) and the [handoff](21-engineering-handoff.md#conversations-new-conversation-history-in-harness-switches) for behavior and verification. Findings: Claude Code `/clear` and Copilot CLI `/new` create a new conversation ID; Copilot CLI `/clear` does not. Decision: tracking is suppressed while a session is closed to switch (`managedSession.switching`), because the old launch's final poll otherwise flipped the ID during a running-resume.
+Status: implemented 2026-11-25 (steps 2-7 done; step 1 spike done through the live tests; step 8 partial). See [`04-session-restoration`](04-session-restoration.md#conversations-the-harness-starts-itself) and the [backlog](20-mvp-backlog.md#remaining-harness-live-verification-gaps) for behavior and verification. Findings: Claude Code `/clear` and Copilot CLI `/new` create a new conversation ID; Copilot CLI `/clear` does not. Decision: tracking is suppressed while a session is closed to switch (`managedSession.switching`), because the old launch's final poll otherwise flipped the ID during a running-resume.
 
 ## Problem
 
@@ -25,7 +25,7 @@ Status: implemented 2026-11-25 (steps 2-7 done; step 1 spike done through the li
 
 ## Research
 
-- None found yet; only established sources count. Per-harness behavior of /clear and /new (does a new log file with a new ID appear?) is unverified and is spike step 1.
+- No external sources were used. The per-harness /clear and /new behavior was settled by the spike (see the status line above).
 
 ## Code facts checked
 
@@ -60,4 +60,4 @@ Status: implemented 2026-11-25 (steps 2-7 done; step 1 spike done through the li
 
 ## Open questions
 
-- None blocking. Next: say "go" to start with step 1.
+- None. This plan is an implementation record; current behavior lives in [`04-session-restoration`](04-session-restoration.md#conversations-the-harness-starts-itself).

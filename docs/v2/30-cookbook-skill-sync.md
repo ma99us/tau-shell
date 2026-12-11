@@ -2,7 +2,10 @@
 
 TauShell ships a bundled copy of the ai-cookbook skills
 (`internal/skills/bundled`) and can apply newer cookbook snapshots at run
-time ([skill library](05-plugin-system.md#skill-library)). Run this playbook
+time ([skill library](05-plugin-system.md#skill-library)). The sync copies the
+cookbook's `THIRD-PARTY-NOTICES.md` when present. It keeps Markdown links
+relative when their targets are also bundled; otherwise, links to existing
+cookbook files are pinned to the source commit. Run this playbook
 whenever the ai-cookbook changes its skills, their metadata, or
 `tau-shell.yaml`, and before a TauShell release.
 
@@ -128,6 +131,14 @@ user; TauShell does not detect identical personal copies.
 
 Add the newest entry first: date, cookbook commit, what changed, follow-ups.
 
+### 2026-12-11: cookbook 4a53487 (24 skills)
+
+- The only upstream commit since `10f34d2` changes CI; no skill, manifest or
+  notice content changed. The refreshed bundle updates `SOURCE` and includes
+  `THIRD-PARTY-NOTICES.md` so relative license links in bundled skills resolve.
+- TauShell's sync script pins links to non-bundled files in copied Markdown to
+  the exact cookbook commit.
+
 ### 2026-12-10: cookbook 574358d (24 skills)
 
 - The cookbook became one AI SDLC suite: stages plan, build, verify, ship,
@@ -150,9 +161,9 @@ Add the newest entry first: date, cookbook commit, what changed, follow-ups.
   - The stale `.github/skills/repository-governance` copy was deleted; docs
     link to the bundled skills.
 - Follow-ups:
-  - Not done: warn when the user turns off a skill another skill lists in
-    `metadata.requires-skills` (for example, turning off `github-pr-flow`
-    breaks `pr-to-main` and `jira-to-pr`).
+  - Done in `c92f869`: warn when the user turns off a skill another skill
+    lists in `metadata.requires-skills` (for example, turning off
+    `github-pr-flow` breaks `pr-to-main` and `jira-to-pr`).
   - Menu groups, checked headlessly through `PromptMenu` and
     `presets.BuildMenu` (step 6), not in the app window: the bundled copy
     gives Plan(2), Build(1), Verify(2), Ship(4), Govern(4), Jira(4),

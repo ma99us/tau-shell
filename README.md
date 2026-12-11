@@ -90,7 +90,7 @@ TauShell -> ConPTY -> wsl.exe -> AI harness inside a WSL2 distro (experimental)
   folder has IDE markers (`.idea`, `.sln`, ...) and that IDE is installed;
   VS Code and Cursor are offered whenever installed. Icons come from the
   installed IDE. Detection was verified for VS Code, IntelliJ IDEA, Android
-  Studio and Visual Studio; see [IDE integration](docs/v3/features/12-ide-integration.md).
+  Studio and Visual Studio; design notes: [IDE integration](docs/v3/features/12-ide-integration.md).
 - **Know which agent needs you.** State indicators, taskbar flash and Windows
   toasts flag input requests and completed turns. Session colors tint tabs,
   sidebar rows, the top bar and terminal edge to reduce wrong-session mistakes.
@@ -205,8 +205,10 @@ Published builds are currently unsigned prereleases. General internet remote
 access and web dashboards are not implemented.
 
 The following are recorded, version-specific checks, not guarantees for every
-installed version. See the [handoff](docs/v2/21-engineering-handoff.md) for
-the test paths and remaining limits.
+installed version. See the
+[harness verification gaps](docs/v2/20-mvp-backlog.md#remaining-harness-live-verification-gaps)
+and the [handoff](docs/v2/21-engineering-handoff.md) for the test paths and
+remaining limits.
 
 | Harness | Recorded verification |
 |---|---|
@@ -261,7 +263,8 @@ excluded, and credential-like strings in errors are redacted.
 [adding a harness](docs/v2/23-adding-a-harness.md),
 [UI design system](docs/v2/25-ui-design-system.md) and
 [security model](docs/v2/11-security-model.md). The WSL runtime is documented in
-[`docs/wsl/`](docs/wsl/). Agents and contributors using AI
+[`docs/wsl/`](docs/wsl/). The [documentation index](docs/README.md) maps every
+area and marks what is current, historical or future-only. Agents and contributors using AI
 tools should read [`AGENTS.md`](AGENTS.md).
 
 ## License

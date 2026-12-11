@@ -73,6 +73,20 @@ such; confirmation displays the package and source. Do not install packages
 silently or claim that a Node ZIP or a PortableGit archive has been tested
 beyond the exact versions exercised on Windows.
 
+The Node signature is checked with `github.com/ProtonMail/go-crypto/openpgp`;
+the older `x/crypto/openpgp` rejected the Node release EdDSA key (algorithm 22)
+on fresh PCs (verified live against nodejs.org). A confirmed winget install
+that fails and leaves the tool undetected falls back to a per-user
+`npm install --global` when a built-in manifest declares `install.npm_fallback`
+(Claude Code: `@anthropic-ai/claude-code`) and Node.js is usable; the result is
+still re-detected and the winget failure stays in the message. The fallback
+needs no elevation. Not verified on a fresh PC. A live non-elevated smoke
+installed managed Node 26.13.0 and Git for Windows 2.56.0.windows.4, launched a
+local npm CLI shim through PowerShell 7, and ran `git init` under a
+Unicode/spaced temp path without changing PATH registry values. The tool
+inventory's winget install path itself was exercised only for the declined
+confirmation and concurrent-install rejection, not a live install run.
+
 ## Bundled ConPTY
 
 TauShell loads `conpty.dll` only by absolute path from its own executable
@@ -107,7 +121,21 @@ environment values. The Windows WebView2 host cancels top-level navigations
 outside `http://wails.localhost` before they load, and Wails independently
 validates the origin of calls into bound methods. Keep both controls enabled:
 origin validation protects the bridge, while the navigation guard keeps
-untrusted pages out of the desktop surface.
+untrusted pages out of the desktop surface. The guard comes from a narrow patch
+in the repository-local Wails and go-webview2 copies (two `go.mod` replacements;
+see `third_party/wails/TAUSHELL_PATCHES.md`); refreshing either upstream copy
+means preserving both licenses and reapplying the patch to both. Do not widen
+allowed origins to make a dev server or external link work.
+
+Evidence and limits: origin-policy unit tests and a temporary production-mode
+WebView2 smoke (a navigation to a reserved `.invalid` origin was cancelled in
+`NavigationStarting`) passed; that smoke host was not kept, so there is no
+checked-in repeatable integration test. The guard covers top-level navigation
+only. The UI has no iframes, `innerHTML` or `window.open`, and the host has no
+`NewWindowRequested` handler; external links go through bound openers, not
+`target="_blank"`. Frame-navigation, live frame-injection and negative
+bridge-dispatch tests remain open; add them before claiming the surface is
+secure.
 
 Session notes, tags and the Jira/PR link are plain YAML intent, never sent to
 the harness. `OpenSessionLink` opens only an http(s) URL that the host itself
@@ -225,7 +253,25 @@ TauShell never elevates; an MSI or EXE installer shows its own administrator
 prompt. `winget install` cannot be used for this because winget turns an
 install of an already installed package into an update. Built-in harness
 manifests may set `install.installer_type` to prefer one type for fresh
-installs; winget's own choice is used once when that type is not offered.
+installs; winget's own choice is used once when that type is not offered
+(a fresh install retries once without it on `0x8A150010`). No built-in manifest
+sets it yet.
+
+Implementation and evidence: `PlanWingetUpdate` (`internal/tools/installtype.go`)
+returns `update`, `switch` or `vendor`; after an update fails with
+`0x8A15008E` the host re-plans that tool so the row offers the switch.
+`Installer.SwitchInstaller` (`internal/tools/switch.go`) runs the steps above
+through `RunInstallerFile`. The release exe is a GUI-subsystem app, so the
+visible winget console helper calls `AllocConsole`
+(`internal/tools/platform_windows.go`); it returns winget's real exit code,
+`WingetExitError` (`internal/tools/winget_errors.go`) turns `0x8A15xxxx` codes
+into plain text, and an update whose re-detected version did not change is
+reported as failed with the vendor link. Verified live on one PC (PowerShell
+7.6.10 MSI, winget 1.30.310): the plan reported a switch from MSI to MSIX
+7.7.0.0 with the correct MSI product code, and `winget download --installer-type
+msix` produced one hash-verified `.msix`. Not verified: a real switch (install,
+uninstall, administrator prompts), EXE or MSI targets, the buttons in a real
+window, and switching a harness.
 
 ## Price updates
 
@@ -340,6 +386,11 @@ argv values and no shell. Nothing from YAML, the terminal or the UI is used as
 a path or argument. Icons are read from the resolved executable and returned as
 PNG `data:` URLs. WSL sessions are limited to VS Code and Insiders
 (`--remote wsl+<distro>`) and their folders are not scanned.
+
+Detection and icon extraction were verified live for VS Code, IntelliJ IDEA,
+Android Studio and Visual Studio, and the button and menu were seen in a real
+window. Not verified: launching each IDE, Cursor, Eclipse (no confirmed
+folder-import command line), the other JetBrains products, and the WSL path.
 
 ## Phone server (experimental, off by default)
 

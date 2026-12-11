@@ -113,7 +113,7 @@ skill-linked item can fall back to the skill's description. Global and session
 presets both appear under **My prompts**. Only cookbook templates use a preset
 `group` field; cookbook skills are grouped by their `metadata.sdlc-stage` or an explicit group in the [library manifest](05-plugin-system.md#skill-library).
 See the current
-[widget delivery notes](21-engineering-handoff.md#harness-widgets-implemented).
+[widget delivery notes](05-plugin-system.md#widget-metadata).
 The [V1 UI design](../v1/08-UI-Design.md#10-harness-widgets) is historical
 context.
 

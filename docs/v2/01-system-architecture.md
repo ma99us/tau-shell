@@ -24,7 +24,7 @@ WebSocket listener or a general server mode. See the
 [phone security model](11-security-model.md#phone-server-experimental-off-by-default).
 The Windows 10 production terminal path has passed the recorded fixture and
 hosted-harness checks, subject to the limits in the
-[backlog](20-mvp-backlog.md#open-phase-1-backlog).
+[backlog](20-mvp-backlog.md#phase-1-status-and-remaining-work).
 
 Each live session has an independent PowerShell (or WSL) ConPTY process tree. xterm.js
 is mounted per open tab and receives ConPTY output as base64-encoded bytes;

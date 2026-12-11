@@ -42,7 +42,7 @@ Harness-specific risks to check first:
 
 | Gap | Status | What is left |
 |---|---|---|
-| Real `wsl --install`, `--update`, distro install, UAC prompt, reboot, pending-restart resume | open | Disposable VM without WSL (Phase 0b) |
+| Real `wsl --install`, `--update`, distro install, UAC prompt, reboot, pending-restart resume | open | Disposable VM without WSL (Phase 0b). Current behavior: `wsl --install --no-distro` runs through a UAC prompt (`ShellExecuteEx` runas, after the native confirmation; run unelevated it exited 1 on a fresh PC) and a declined prompt reports cancelled; distro install and update run unelevated, and distro install waits up to two minutes for the distro to register. Not verified on a fresh PC. |
 | Stopped distro, `wsl --shutdown` during a session, systemd start failure, Windows sleep and resume | open | A disposable distro (`wsl --import` / `--unregister`) so the user's distros are not interrupted |
 | WSL1, old WSL builds, localized `wsl.exe` output, corporate-locked WSL | open | VM matrix and fake-output fixtures |
 | Multiple distros and multiple Linux users | open | Second disposable distro |

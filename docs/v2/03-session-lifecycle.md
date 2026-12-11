@@ -47,6 +47,30 @@ Startup auto-resume is opt-in: TauShell restores sessions whose `auto_resume`
 flag is true, or all eligible sessions when the global `auto_resume_all`
 setting is enabled. Only stopped sessions with a saved ID and no resume warning
 are eligible; otherwise the app opens Home without launching sessions.
+Sessions that were running when TauShell closed are also recorded by `StopAll`
+(SQLite setting `closed_with_app`) and restored on the next launch under the
+same rules, even without an auto-resume flag; the record is read once and
+cleared. A real close and relaunch of this path is not verified.
+
+## Creating and deleting sessions
+
+The session name is optional: when blank, `CreateSession` uses the project name
+from `package.json`, `go.mod`, `Cargo.toml` or `pyproject.toml` in the folder,
+else the folder name, adding suffixes such as (2) and (3) on collisions
+(`cmd/taushell/project_name.go`). Creation saves validated YAML and returns the
+never-started snapshot from that configuration without rereading the full
+session list, so an unrelated listing failure cannot make a successful save
+look like a failed create; the new session is then selected and started.
+Desktop tests cover the snapshot, persisted launch arguments, invalid
+configuration, and duplicate-ID rejection without overwriting existing YAML.
+
+Deleting a session (the `x` on a Home tile or sidebar row, after a
+confirmation) refuses a starting or
+running session, including one active in another TauShell process, removes the
+YAML and runtime state as described in [storage](12-storage-layout.md), and
+never touches the harness's own data or the working directory. Only a
+TauShell-created worktree may be removed with it; see
+[git worktrees](27-git-worktrees.md).
 
 ## Runtime recovery
 
@@ -56,7 +80,12 @@ and reconciles it to `failed` when it is no longer alive. A recent `starting`
 record is allowed a short recovery window; an abandoned startup is then marked
 failed with an actionable retry message. Reconciliation uses a conditional
 update so it cannot overwrite a newer process state, and preserves the saved
-harness session ID.
+harness session ID. A live process whose creation time is after the record's
+last update is a reused PID, not the session (`internal/session/process_windows.go`).
+Stale-runtime recovery tests cover an abandoned startup, a recent `starting`
+state, running records with missing or exited PIDs, and a live process owned by
+another window (marked running but not `RunningHere`); other cases could be
+added.
 
 Two TauShell processes cannot start the same configured session concurrently.
 The runtime store uses a SQLite write transaction to reject duplicate live
@@ -67,7 +96,20 @@ that is not managed by TauShell's ConPTY job.
 
 Stopping a session requests graceful interruption, waits for the configured
 grace period, and force-terminates remaining processes in TauShell's job when
-needed. Forced termination and cleanup failures are reported. If shutdown
+needed. Concretely, `Manager.stop` first types the manifest's `graceful_exit`
+input (Claude Code and Copilot CLI: Ctrl+C, `/exit`, Enter; Codex, GSD and
+OpenCode use Esc and `/exit` or `/quit`) and waits up to 8 s for the harness
+and its host process to quit. If that input is absent, fails or times out, it
+sends a single Ctrl+C (3 s) and then force-terminates, shown as "Graceful
+interrupt failed or timed out". Desktop stop and shutdown calls allow 25 s for
+this sequence. A graceful stop does not guarantee resume. Recorded results:
+Copilot CLI `/exit` in the production window (about 1.5 s, exit code 0, not
+forced), Copilot CLI 1.0.104 stop then restore with recall through the manager
+(stop about 2.2 s), and Claude Code 2.1.316 busy and idle stop (see the
+[Claude results](24-claude-code-verification-plan.md#5b-re-run-with-a-working-login-2026-11-02-claude-code-21316-windows-11)).
+OpenCode exits non-zero after `/exit` and `pwsh -Command` propagates that, so a
+requested quit with a non-zero exit is reported as stopped. Forced termination
+and cleanup failures are reported. If shutdown
 fails or times out, the manager remains retryable and the UI must not silently
 claim that all sessions stopped.
 
@@ -85,4 +127,7 @@ guaranteed to stop with TauShell.
 
 The standalone `list`, `start <session-id>`, and `restore <session-id>`
 commands remain available without the desktop UI. They use the same YAML,
-runtime store, and harness adapter semantics.
+runtime store, and harness adapter semantics; `start` and `restore` reject WSL
+sessions. `ctl` (`list`, `wait`, `send`, `start`, `stop`, `read`) drives a
+running desktop app through its opt-in control channel (`control.enabled` in
+`config.yaml`).

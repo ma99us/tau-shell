@@ -93,5 +93,8 @@ Read only what the task needs:
 | Security-sensitive work (files drawer, bridge, phone server) | [`11-security-model`](docs/v2/11-security-model.md) |
 | Phone, API, protocol (only when in scope) | [`06-mobile-ui`](docs/v2/06-mobile-ui.md), [`13-api-specification`](docs/v2/13-api-specification.md), [`14-websocket-protocol`](docs/v2/14-websocket-protocol.md), [`07-notification-engine`](docs/v2/07-notification-engine.md) |
 | Contributing, status, known gaps | [`17-contributor-guide`](docs/v2/17-contributor-guide.md), [`21-engineering-handoff`](docs/v2/21-engineering-handoff.md), [`26-architecture-audit-handoff`](docs/v2/26-architecture-audit-handoff.md) |
+| Conversations, prompt presets, Codex quota (implementation records) | [`28-conversations-plan`](docs/v2/28-conversations-plan.md), [`29-prompt-presets-plan`](docs/v2/29-prompt-presets-plan.md), [`27-codex-quota-handoff`](docs/v2/27-codex-quota-handoff.md) |
+| Harness feature research (not requirements) | [`28-harness-capability-research`](docs/v2/28-harness-capability-research.md) |
+| Full documentation map | [`docs/README`](docs/README.md) |
 
 Prototypes in the ignored `spikes/` folder are references only; their findings are summarized in `02-conpty-integration` and `12-storage-layout`.

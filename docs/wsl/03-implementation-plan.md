@@ -60,7 +60,8 @@ Status: done for launch and lifetime (`internal/runtime/wsl.go`, `sessionhost/la
 - `wslRuntime`: availability, distro list (UTF-16 decode), user lookup, command
   build with `--exec`, environment plus `WSLENV`, path conversion, cleanup helper.
 - Config: `runtime` and `wsl.distro` with validation; YAML schema docs; round trip; reject unsafe values.
-- Launch, restore and resume through the runtime; runtime-neutral exit and
+- Launch, restore and resume through the runtime (in the app; the CLI `start`
+  and `restore` commands reject WSL sessions); runtime-neutral exit and
   failure messages; forced-stop cleanup reported visibly.
 - Tests: a fake `wsl.exe` test helper for argv, env and exit codes; config validation; cleanup logic.
 - Gate: live check on a real distro with one harness (opt-in `TAUSHELL_LIVE`

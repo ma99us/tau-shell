@@ -30,7 +30,7 @@ TauShell be, and how should it be built?
   PowerShell 7.
 - Verified live only for Claude Code and Copilot CLI on WSL 2.6.2 / Ubuntu.
 - Open gaps: only in [`06-backlog.md`](06-backlog.md) (section 2a is the short list).
-- Decision record: [ADR 0001](../adr/0001-per-session-runtime.md) (proposed).
+- Decision record: [ADR 0001](../adr/0001-per-session-runtime.md) (accepted).
 
 ## Summary (original investigation)
 

@@ -1,6 +1,6 @@
 # 11 - Harness Conformance and Common Harness Improvements
 
-Status: **future planning only**. Not ranked in the Top 10. Source: the [harness capability research](../../v2/28-harness-capability-research.md) (only Claude Code and Copilot CLI cells were verified; Codex, OpenCode and GSD cells are unverified) and the live results in [`21-engineering-handoff.md`](../../v2/21-engineering-handoff.md).
+Status: **future planning only**. Not ranked in the Top 10. Source: the [harness capability research](../../v2/28-harness-capability-research.md) (only Claude Code and Copilot CLI cells were verified; Codex, OpenCode and GSD cells are unverified) and the live results in [`20-mvp-backlog.md`](../../v2/20-mvp-backlog.md#remaining-harness-live-verification-gaps).
 
 ## Problem
 

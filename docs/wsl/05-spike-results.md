@@ -1,5 +1,8 @@
 # 05 - Spike results (Phase 0 and read-only Phase 0b)
 
+Status: historical spike record. Current WSL status and gaps are in
+[`06-backlog.md`](06-backlog.md).
+
 Run on one machine: Windows 10.0.26200, WSL 2.6.2.0, Ubuntu (WSL2) plus
 docker-desktop. The throwaway test used TauShell's own `internal/conpty`
 package (`Start` and `StartPreferredEnv`), so these results describe the real

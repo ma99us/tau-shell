@@ -18,7 +18,11 @@
 - Automated session-manager tests cover concurrent session I/O/resize, process exit, failed restore, graceful/forced stop, and inherited child cleanup. Real-ConPTY manager tests (`manager_conpty_windows_test.go`) additionally confirm that a harness exiting on its graceful-exit input is reported as a clean stop, and that a process ignoring the interrupt is force-terminated with the visible "force-terminated" notice persisted in runtime state. Runtime recovery also treats a recorded PID whose process was created after the runtime row was marked running as a reused PID and fails the stale session (`session.RuntimeProcessAlive`). Shutdown tests also cover supervisor completion, idempotent close, rejecting starts after shutdown, retry after stop timeout or database-close failure, and keeping the window open when session checks or forced-stop reporting fail. Detached shell/broker launches such as PowerShell `Start-Process` can escape the ConPTY job; by design, those processes are unmanaged and are not subject to ancestry-based termination.
 - Windows 10 terminal compatibility: CLI and hosted sessions temporarily use UTF-8 console code pages and restore prior settings; session hosting also enables/restores virtual-terminal output mode. ConPTY tests cover supplementary-plane emoji input, Unicode/emoji output bytes, ANSI output, resizing, and process cleanup. A separate production-window fixture verified the desktop rendering and transport cases listed below; it does not prove all real-harness behavior. TauShell must not rewrite arbitrary harness output.
 
-### Open Phase 1 backlog
+### Phase 1 status and remaining work
+
+Each item carries its own status. Items marked done or implemented stay here
+for their verification limits; open work is what an item marks partial,
+pending or not verified.
 
 - **Codex quota widget (implemented, live verification pending):** reads supplied
   windows through the local app-server's read-only `account/rateLimits/read`
@@ -195,7 +199,8 @@ Home shows `Copilot: used / entitlement credits (N%), resets DATE, on pace for ~
 `gh api /copilot_internal/user` using the user's own GitHub CLI sign-in
 (`internal/quota`), caches for 5 minutes and polls every 5 minutes; nothing is
 stored. It is hidden silently when `gh` is missing, signed out, or the plan has no
-quota. Opt out with `quota: { copilot: false }` in `~/.tau_shell/config.yaml`.
+quota. A failed read keeps the last good value and retries after one minute
+(`quotaRetryTTL`). Opt out with `quota: { copilot: false }` in `~/.tau_shell/config.yaml`.
 Risks: the endpoint is undocumented and may change, and usage-based billing may
 replace quotas. Verified in the real window with live numbers.
 Codex plan quota and toolbar improvements are separate planned items; see the
@@ -206,15 +211,28 @@ Codex plan quota and toolbar improvements are separate planned items; see the
 ### Remaining: harness live verification gaps
 
 Launch, resume ID discovery, graceful stop and restore are verified live for
-GSD, OpenCode and Codex 0.166.0 (see `21-engineering-handoff.md`). Codex's
-TauShell skill route and working/idle activity are also verified live.
-GSD 1.18.0 additionally passed live thinking/model detection, usage recording,
-working/idle activity, model-picker selection, successful compaction, and
-single-Escape interruption. Its install is below the manifest-tested range
-(1.22.0 to 1.23.0). A disposable native project-skill probe returned its
-sentinel once but was inconsistent; rerun it only with
-`TAUSHELL_LIVE_GSD_SKILLS=1`, since an undiscovered skill can trigger broad
-filesystem searches.
+GSD, OpenCode and Codex 0.166.0 through the real manager and ConPTY: each
+launched, accepted injected prompts, recorded its resume ID (OpenCode in about
+14 s through a read-only `opencode.db`; GSD through its TauShell-owned session
+file; Codex through rollout discovery), reported the current model, stopped
+gracefully (`/exit` or `/quit`, about 1 s) and restored into the earlier
+conversation. Codex 0.166.0 also passed its skill route (an isolated
+`.agents/skills` copy passed through `--add-dir`, which the harness can
+modify; the test trusts only its disposable project through a temporary Codex
+profile removed afterwards), working/idle activity, usage capture, cross-turn
+recall after restore, single-Esc interruption, `/status`, `/compact` and the
+model picker. GSD 1.18.0 (installed for probing at the time) additionally
+passed live thinking/model detection (`medium`), usage recording, working/idle
+activity, restored conversation recall, model-picker selection and return,
+successful compaction, and single-Escape interruption. Its install is below the
+manifest-tested range (1.22.0 to 1.23.0); its help documents `--thinking`, not
+`--yolo`, and TauShell launches GSD with no default arguments. A disposable
+native project-skill probe returned its sentinel once but was inconsistent;
+rerun it only with `TAUSHELL_LIVE_GSD_SKILLS=1`, since an undiscovered skill
+can trigger broad filesystem searches. Unit tests cover argv shapes, rollout
+parsing, activity events, OpenCode database discovery (temp fixtures, including
+the Windows `file:` read-only SQLite path), GSD/Codex usage parsing, OpenCode
+usage ingestion and OpenAI prices.
 Remaining work:
 
 | Gap | Applies to | Blocker |

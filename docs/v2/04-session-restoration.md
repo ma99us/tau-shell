@@ -52,7 +52,7 @@ manager/ConPTY run also verified Copilot 1.0.104 recall. Claude Code 2.1.316
 restored and recalled a real conversation through the session manager and
 ConPTY on 2026-11-02; this was not a full hosted-xterm restore test. See the
 [Claude verification results](24-claude-code-verification-plan.md#5b-re-run-with-a-working-login-2026-11-02-claude-code-21316-windows-11)
-and [handoff](21-engineering-handoff.md#recommended-next-actions).
+and the [backlog](20-mvp-backlog.md#phase-1-status-and-remaining-work).
 
 ## Choosing an earlier conversation
 
@@ -104,6 +104,17 @@ Copilot CLI `/new` were adopted and both conversations listed; Resume on a
 running session switched back. Copilot CLI `/clear` keeps the same conversation
 ID, so it is not a new conversation to TauShell. Codex and OpenCode detection
 reuse the launch-time discovery and were not run live for this feature.
+The opt-in live test is `TAUSHELL_LIVE_CONV=claude-code|copilot-cli` (optional
+`TAUSHELL_LIVE_CONV_CMD`) `go test ./internal/sessionhost -run
+TestLiveConversationSwitch -v`. One Copilot CLI `/new` run out of five did not
+adopt the new conversation; the cause is unknown. The History drawer refreshes
+about every 6 seconds (`frontend/src/conversationsDrawer.tsx`). Not verified:
+Codex, OpenCode and GSD live, WSL, and the New conversation and History
+buttons and dialogs in a real window. An earlier window check (2026-11-03,
+disposable profile, Claude Code, Windows UI Automation) saw History list both
+conversations of a session with id, model and tokens, filter and copy the id,
+and restart the session on an older conversation; `ctl start --restore`
+resumed the latest one.
 
 ## Limits
 

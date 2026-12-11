@@ -38,7 +38,10 @@ go build -tags production -ldflags "-H windowsgui" -o taushell.exe ./cmd/taushel
 - Build the frontend first: Go embeds `cmd/taushell/frontend/dist`.
 - The `production` tag is required, otherwise Wails builds a diagnostic stub.
 - `taushell` opens the desktop app; `taushell list|start <id>|restore <id>`
-  work without it (`start` and `restore` reject WSL sessions).
+  work without it (`start` and `restore` reject WSL sessions), and `taushell
+  ctl` drives a running app when `control.enabled` is set.
+- Without `-H windowsgui` a direct `go build` produces a console-subsystem exe
+  whose console window can cover the desktop app.
 - To include the app icon, run `python build\windows\gen_icon.py` before
   `go build` (requires Pillow). This generates
   `cmd/taushell/rsrc_windows_amd64.syso`, which Go links automatically
@@ -61,6 +64,18 @@ checkout. Local configurations may provide:
 
 Debug runs do not use `-H windowsgui`, so a console window may appear. The
 Go extension (Delve) is required.
+
+## Diagnostics log
+
+Every process truncates `%TEMP%\TauShell\taushell.log` at startup and writes
+JSON records (time, severity, source location, safe operational metadata); Home
+shows the resolved path. It records Go command failures and top-level panics,
+Wails framework errors, session lifecycle outcomes, UI operation failures,
+browser errors and unhandled promise rejections, and React render errors. What
+must never be logged is in the
+[security model](11-security-model.md#diagnostic-logging). If the log cannot be
+initialized, the process reports it and does not start. A process killed by
+the OS, or one that fails before Go initialization, cannot write the log.
 
 ## CI and releases
 
@@ -147,7 +162,12 @@ Go extension (Delve) is required.
   `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE` (Azure Trusted Signing)
   exist, only `taushell.exe` is signed before packaging; the bundled
   `OpenConsole.exe` keeps Microsoft's signature. Without them releases are
-  unsigned and the README documents the SmartScreen steps.
+  unsigned and the README documents the SmartScreen steps. Not verified: a
+  signed release (no certificate configured), behavior under Windows 11 Smart
+  App Control, and the in-app update click-through (download, checksum,
+  extract, swap and rollback were run against the published v1.0.1 release in
+  a temp folder; restart, session restore and the update dialog are unit and
+  type checked only).
 - The app version comes from `-X main.version`; local builds report `dev` and
   skip the update check.
 - Check the three frontend manifest fields locally with

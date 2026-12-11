@@ -18,7 +18,8 @@
   [backlog](../wsl/06-backlog.md).
 - Explicit start/restore, concurrent background sessions, truthful statuses,
   and confirmed shutdown.
-- Keep `list`, `start`, and `restore` CLI commands for scripting/recovery.
+- Keep `list`, `start`, and `restore` CLI commands for scripting/recovery, plus
+  the opt-in `ctl` control commands.
 - Validate supported tool versions and capabilities without silently pinning
   or downgrading.
 - Implemented: capability-gated harness widgets, reusable prompt presets and

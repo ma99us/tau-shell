@@ -82,7 +82,7 @@ Status values: **Done** exists today. **Partial** exists in part. **Gap** is mis
 |---|---|---|---|
 | Fleet restore after reboot | V3 #2 | **Done** | Home **Resume All**; per-session `auto_resume`; global "Auto-resume all on startup" (`README.md`, `sessionhost` `AutoResumeAll`, `app_settings` in `state.db`) |
 | Usage and cost tracking | Orca | **Done** (no quota windows) | `internal/usage` ledger with tokens and cost per session, month and harness (`frontend/src/usage.ts`) |
-| Tool action abstraction | V3 #4 | **Done** | Toolbar (Prompts, Commands, Model, Compact, Interrupt), Ctrl+Shift+P palette, `prompts.yaml` ([handoff](../v2/21-engineering-handoff.md#harness-widgets-implemented)) |
+| Tool action abstraction | V3 #4 | **Done** | Toolbar (Prompts, Commands, Model, Compact, Interrupt), Ctrl+Shift+P palette, `prompts.yaml` ([widgets](../v2/05-plugin-system.md#widget-metadata)) |
 | Terminal compatibility layer | V3 #5 | **Done** | UTF-8 code pages, bundled ConPTY, Unicode/ANSI tests ([02-conpty](../v2/02-conpty-integration.md)) |
 | Skills registry | Orca | **Done** | Skills library with update and per-skill toggle (`cmd/taushell/skills_windows.go`) |
 | Tool and app updates | Orca | **Done** | `GetToolUpdates`, `UpdateTool`, `CheckAppUpdate` |

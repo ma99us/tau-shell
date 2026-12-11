@@ -65,6 +65,11 @@ The UI persists open tab IDs/order/selection, collapsed workspace groups and the
 Home "Group" view choice (`taushell.home-grouped.v1`) and sort choice (`taushell.home-sort-recent.v1`) in WebView `localStorage`; live
 xterm buffers and terminal state are process-local and are not persisted across
 restarts. Presentation state does not start or restore a session by itself.
+The WebView profile lives in `%APPDATA%\<exe name>\EBWebView`, so renaming the
+executable starts with empty tabs and recent folders (sessions are
+unaffected). Corrupt or wrong-shaped stored values fall back to defaults, are
+logged as `storage.tabs` / `storage.recent-folders` failures and are rewritten
+(`frontend/src/storage.ts`); a failing write is reported, not thrown.
 The desktop frame defaults to a normal 1280x920 window. Its normal bounds and
 maximized state are saved on confirmed close in `window-placement.json` under
 the TauShell data directory, separately from YAML and harness runtime fields.
@@ -78,7 +83,7 @@ separate from YAML and harness runtime metadata. See the
 [system architecture](01-system-architecture.md); the
 [V1 UI design](../v1/08-UI-Design.md) is historical context.
 
-The isolated local prototype (ignored `spikes/session-config/` folder) verified strict YAML parsing, runtime UUID persistence across database reopen, and that runtime-state operations leave the original YAML file unchanged. The application now implements this separation; the schema and driver remain subject to Phase 1 validation.
+The isolated local prototype (ignored `spikes/session-config/` folder) verified strict YAML parsing, runtime UUID persistence across database reopen, and that runtime-state operations leave the original YAML file unchanged. The application now implements this separation (`internal/session/store.go`, `internal/usage/ledger.go`).
 
 ## WSL sessions
 

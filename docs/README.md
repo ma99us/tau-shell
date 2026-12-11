@@ -22,7 +22,7 @@
   lightly verified); supersedes the V3 rejection.
 
 - [Decision records](adr/0001-per-session-runtime.md): ADR 0001 (per-session runtime,
-  proposed). Add new ADRs as `docs/adr/NNNN-title.md` with an explicit status.
+  accepted). Add new ADRs as `docs/adr/NNNN-title.md` with an explicit status.
 
 ## Recipes and verification
 
@@ -33,6 +33,17 @@
   language and UI decisions.
 - [Claude Code verification plan](v2/24-claude-code-verification-plan.md):
   harness-specific verification status and remaining checks.
+
+## Implementation records and research
+
+- [Conversations plan](v2/28-conversations-plan.md) and
+  [prompt presets plan](v2/29-prompt-presets-plan.md): implemented plans kept for
+  their decisions; current behavior is in the numbered specs they link.
+- [Codex quota handoff](v2/27-codex-quota-handoff.md): quota reader status and
+  pending live checks.
+- [Harness capability research](v2/28-harness-capability-research.md): dated desk
+  research, not requirements.
+- Note: `27-` and `28-` are each used by two files; refer to them by full name.
 
 ## Audit records
 

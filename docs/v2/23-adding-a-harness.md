@@ -138,6 +138,15 @@ untrusted input:
   installs exist for built-ins only.
 - Do not put secrets in a manifest.
 
+Verification: characterization and golden tests freeze the behavior of the
+former Go adapters; a user manifest was refused until confirmed and then passed
+the trust gate through the CLI. A 2026-11-03 check in a disposable profile
+(Windows UI Automation) saw the Home "Not confirmed" row and Confirm button
+(the session launched afterwards) and the error row for an invalid manifest.
+Built-in GSD, OpenCode and Codex launch, resume and restore are verified live
+(see the [backlog](20-mvp-backlog.md#remaining-harness-live-verification-gaps));
+OpenCode cues and reliable GSD native skill loading are not.
+
 ## Steps
 
 1. Run the real CLI and record: executable name, `--version`, `--help`

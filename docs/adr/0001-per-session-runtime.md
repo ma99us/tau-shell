@@ -1,8 +1,8 @@
 # ADR 0001: Per-session runtime (PowerShell or WSL)
 
-Status: Proposed (drafted from the WSL investigation and implementation; needs
-the decision owner's approval before it is treated as Accepted).
-Date: 2026-11-09.
+Status: Accepted 2026-12-11 by the decision owner. The runtime is implemented and
+experimental; verification gaps are in [`docs/wsl/06-backlog.md`](../wsl/06-backlog.md).
+Date: 2026-11-09 (drafted), 2026-12-11 (accepted).
 
 ## Context
 

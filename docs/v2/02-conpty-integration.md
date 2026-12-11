@@ -120,7 +120,7 @@ Process-close tests also verify owned handles/files are cleared and close is
 idempotent. These stream/process checks do not by themselves prove desktop
 rendering. The separate production-window fixture below and the recorded
 hosted-harness walkthroughs cover the desktop path, with the remaining limits
-in the [backlog](20-mvp-backlog.md#open-phase-1-backlog). A controlled Copilot
+in the [backlog](20-mvp-backlog.md#phase-1-status-and-remaining-work). A controlled Copilot
 restore smoke is documented in the [restoration notes](04-session-restoration.md).
 Visual glyph compatibility still depends on the terminal and available fonts.
 
@@ -236,6 +236,14 @@ handles across ten start/close cycles. On Windows 10 build 19045:
 This confirms the hypothesis that inbox ConPTY answers cursor reports itself
 and explains the earlier device-status loss. It also resolves the residual
 per-cycle console-host handle: it does not occur with the bundled host.
+Earlier, process-wide handle-count stress checks in the Go test process were
+too noisy to use (+59 handles over 20 inbox ConPTY cycles versus +41 over 20
+ordinary PowerShell launches), and an isolated `CreatePseudoConsole` /
+`ClosePseudoConsole` probe kept one handle to the exited `conhost.exe`. Do not
+add a handle-table workaround or a brittle process-wide threshold; a
+deterministic test instead checks that the process, job and pipe handles are
+valid before `Close` and invalid afterwards (10 repeats; the opaque
+pseudoconsole handle cannot be checked with `GetHandleInformation`).
 
 TauShell therefore adopts the bundled ConPTY. `conpty.StartPreferred` uses
 `conpty.dll` when both it and `OpenConsole.exe` are present in the executable's

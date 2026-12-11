@@ -39,7 +39,7 @@ What the code does, with frontend unit tests (`frontend/test/workspaces.test.ts`
 
 An isolated-profile desktop check on 2026-11-03 exercised group Resume and
 Stop, including confirmation; see the
-[engineering handoff](21-engineering-handoff.md#declarative-harness-manifests-implemented).
+[engineering handoff](21-engineering-handoff.md#real-window-checks-2026-11-03).
 That check does not establish live coverage of every grouping or drag path.
 
 Example:

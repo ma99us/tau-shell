@@ -62,7 +62,7 @@ copy.
 The versions below record earlier CLI-contract discovery; they are not the
 current support or tested-version matrix. Use the built-in manifests in
 [`internal/harness/manifest/builtin/`](../../internal/harness/manifest/builtin/) for current ranges,
-and the [engineering handoff](21-engineering-handoff.md) for live-verification
+and the [backlog](20-mvp-backlog.md#remaining-harness-live-verification-gaps) for live-verification
 status.
 
 | Harness | New managed conversation | Resume |
@@ -95,13 +95,94 @@ leaves it unsent for the user to review. Desktop prompt presets with
 `/model <id>` (OpenCode) declares `model_picker` (the picker command, here
 `/models`); each `models` entry is then typed into the picker search box and
 confirmed with Enter (and a second Enter that accepts the default reasoning variant when the model has variants), and only with an empty composer. The
-lists are the fallback: the Model menu merges them with models the installed harness reports and ranks them with MEI data when available (see the engineering handoff). The lists are tied to the tested version range. Codex 0.166.0's declared command
+lists are the fallback: the Model menu merges them with models the installed harness reports and ranks them with MEI data when available (see [Model menu](#model-menu)). The lists are tied to the tested version range. Codex 0.166.0's declared command
 widgets are limited to `/compact` and `/status`; its live test also verified
 single-Esc interruption, opening the model picker, switching to another
 available model, and successful compaction. `/new` and `/help` are not exposed
 because their behavior was not verified. Adding a harness means declaring
 verified actions or leaving `Widgets` nil, in which case the terminal has no
 widgets.
+
+The toolbar for a running session offers **Prompts**, **Commands**, **Model**,
+**Compact** and **Interrupt**, plus the command palette (Ctrl+Shift+P) and tab
+shortcuts (Ctrl+1..9, Ctrl+Tab / Ctrl+Shift+Tab). The Prompts, Queue, Commands
+and Model fly-outs carry a heading (`ToolbarMenu` `heading`). Desktop prompt
+presets come from `~/.tau_shell/prompts.yaml`, session YAML `presets:` and the
+skill library (see the [preset schema](18-yaml-schema.md#prompt-presets) and
+the [grouped presets plan](29-prompt-presets-plan.md)). The
+Commands menu merges the manifest's `widgets.commands`, then `commands:` per
+harness id in `~/.tau_shell/config.yaml`, then the session YAML's `commands:`
+(`GetCommands` in `cmd/taushell/presets_windows.go`); both files are re-read
+each time the menu opens, and "Edit commands..." opens `config.yaml`. The
+idle/input decision reuses [attention detection](08-attention-detection.md);
+when idle cannot be established, text is only inserted. Multiline and tabbed
+insert-only presets require bracketed paste so text is not submitted by
+accident.
+
+Widget evidence and limits:
+
+- Copilot CLI 1.0.104 (real ConPTY, probe removed afterwards): text followed by
+  a separate Enter 150 ms later was accepted and answered; `/model` opened the
+  picker and Esc closed it; a single Esc did not interrupt a working Copilot,
+  two Escs 250 ms apart did, so its `InterruptKeys` are two Esc presses;
+  `/compact` sent while working is queued by the harness, which is why delivery
+  is insert-only unless the harness is idle.
+- Claude Code's slash commands, `/model` and Esc interrupt were not verified
+  live (an earlier attempt hit a provider 401; later checks with a working login
+  did not cover them). Its command list comes from Claude Code's documented
+  built-ins.
+- The built-in command lists were extended from each harness's own answer to a
+  "most useful slash commands" prompt, plus `/insights` and `/chronicle tips`.
+  Verified from the command line only: Claude Code `/insights` generates a
+  report. `/chronicle tips` is interactive-only, and the Codex additions
+  (`/new`, `/diff`, `/review`, `/init`) could not be confirmed (HTTP 403 from
+  the API). Typing these from the menu into a live session is not verified.
+- There is no general success confirmation from the harness. The packaged
+  toolbar, palette and shortcuts have not been driven end to end; frontend unit
+  tests cover draft-aware delivery.
+
+### Model menu
+
+The Create dialog has no Model field; add `--model <value>` to the launch
+arguments instead. The **Model** menu (toolbar and palette) is shown only for
+harnesses that declare widgets and whose `--model` capability probe succeeded.
+It types `/model <id>`, or `/model` alone to open the harness's own picker, and
+reports that the text was sent, not that it was applied. Separately, the top bar
+shows the last model recorded in the harness's own session records, read-only;
+that is not confirmation that a particular command succeeded. The manifest's
+`widgets.models` entries are suggestions only: a custom ID can be entered, and
+availability depends on the account.
+
+The menu lists "Top coding models (MEI)" (first 8, with score and cost
+badges), then other models, then the custom ID form. Code: `internal/mei`
+(fetch, parse, cache, snapshot), `internal/models` (matcher, per-harness probes,
+probe cache), `cmd/taushell/models_windows.go` (`ListModels`, `RefreshModels`).
+
+- MEI (https://git-aarvin.github.io/mei/) has no JSON API; TauShell parses the
+  ranking table in the page HTML. The fetch is background-only (startup, hourly
+  checks, refreshed daily), https to that host only, 10 s timeout, 2 MB cap. A
+  page that does not validate never replaces good data. Failures back off 1 h,
+  3 h, 12 h, then daily. There is no setting to turn the fetch off yet.
+- Data order: cache (any age, shown as "as of <date>", flagged stale after
+  72 h), then the embedded snapshot (`internal/mei/snapshot.json`, regenerate
+  with `$env:MEI_UPDATE_SNAPSHOT='1'; go test ./internal/mei -run
+  TestGenerateSnapshot`), then the unranked manifest list. The menu always
+  renders and sending always works.
+- Availability probes (daily, background): Codex `debug models` and OpenCode
+  `models --verbose` replace the manifest list; Claude Code `settings.json` pins
+  and Copilot CLI `recentModelIds` are added to it. GSD uses the manifest list.
+- Matching MEI names to harness ids is heuristic; an ambiguous model stays
+  unranked. Ranking is relative: small gaps are not meaningful.
+
+Verified: Go and frontend unit tests; live probes through installed Codex (9
+models), OpenCode (60) and Claude Code. Copilot CLI 1.0.104 through the real
+manager and ConPTY: `/model auto` and `/model claude-haiku-5.5` changed the model
+and footer, and bare `/model` opened the picker. Codex 0.166.0 opened the picker
+and switched to another model in its signed-in catalog; the next turn's rollout
+confirmed it. OpenCode's picker switch is covered in the
+[backlog](20-mvp-backlog.md#remaining-harness-live-verification-gaps). Not
+verified: Claude Code `/model`, the menu in a real window, and that the
+OpenCode picker selects the intended provider when names repeat.
 
 ### Skill library
 

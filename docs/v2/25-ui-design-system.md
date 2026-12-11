@@ -179,8 +179,11 @@ never for body text or inside buttons.
   terminal, Git sync, queue send) pass the session id to `showError`/`notify`. A
   scope keeps one toast per tone; info toasts may expire, errors stay until dismissed.
 - **Modals and palette:** centered over `--scrim`; eyebrow, then `h2`;
-  actions right-aligned; Escape closes. The command palette (`Ctrl+K`) is a
-  grouped, keyboard-navigable list.
+  actions right-aligned; Escape closes only the topmost dialog (`useEscape`).
+  The command palette (`Ctrl+Shift+P`) is a grouped, keyboard-navigable list.
+  The New and Clone dialogs disable harnesses that detection reports missing or
+  unusable (PowerShell runtime only), the PowerShell runtime when PowerShell 7
+  is unusable, and WSL when no distro exists (not verified in a real window).
 
 ## Interaction decisions
 
@@ -209,11 +212,23 @@ never for body text or inside buttons.
 - **IDE split button:** top bar, after the path. The main part opens the last
   IDE; the caret opens a `position: fixed` menu (the toolbar clips overflow).
   Icons come from the installed executable, not bundled assets.
+- **Voice typing button:** a mic button at the bottom of the session side rail
+  of a running session. It focuses the terminal and presses Win+H through
+  `SendInput` (`ToggleVoiceTyping` in `cmd/taushell/voice_windows.go`,
+  `voiceButton.tsx`). Windows does not report whether voice typing is
+  listening, so the pulse only shows that TauShell toggled it. Verified: the
+  `SendInput` call succeeds; not verified: the button in a real window.
 - **Confirmations:** yes/no prompts use `ConfirmDialog` (`dialogs.tsx`): an
   `alertdialog` with an eyebrow, a title, Cancel focused first, Esc to cancel,
   Tab kept inside, and focus returned to the opener. The backdrop does not
   dismiss it. Pass `danger` for destructive actions. Forms such as Rename and
-  Notes keep their own dialogs.
+  Notes keep their own dialogs. Go-side confirmations (shutdown, forced-stop
+  notice, tool installs) go through `App.messageDialog`, which shows the in-app
+  modal via the `dialog-request` event and `AnswerDialog`
+  (`cmd/taushell/dialog_windows.go`) once the page has called
+  `DialogHostReady`; before that it falls back to the native Wails message box
+  (default No). Only the pre-window WebView2 prompt and the startup error box
+  are always native.
 - **Menus and popovers:** close through `useDismiss` (`useDismiss.ts`): a press
   outside, Esc, and optionally window blur or resize. A context menu inside
   another menu handles Esc itself, so only the inner menu closes. The toolbar
