@@ -245,7 +245,44 @@ func (l *Library) Status() Status {
 	}
 	_, _, warnings := mergeGroups(sources, Merge(sources))
 	status.Warnings = append(status.Warnings, warnings...)
+	status.Warnings = append(status.Warnings, requirementWarnings(Merge(sources), l.disabledSet(), l.personalUnion())...)
 	return status
+}
+
+// personalUnion lists the user's own skills across every harness.
+func (l *Library) personalUnion() map[string]bool {
+	var dirs []string
+	for _, harnessDirs := range l.personal {
+		dirs = append(dirs, harnessDirs...)
+	}
+	return PersonalNames(dirs)
+}
+
+// requirementWarnings names each enabled skill whose metadata.requires-skills
+// lists a skill that is turned off or that no source offers. A personal copy
+// counts as available. A skill that cannot find what it calls stops at run
+// time, so the warning says which toggle to change before a session needs it.
+func requirementWarnings(skills []Skill, disabled, personal map[string]bool) []string {
+	offered := map[string]bool{}
+	for _, skill := range skills {
+		offered[skill.Name] = true
+	}
+	var warnings []string
+	for _, skill := range skills {
+		if disabled[skill.Name] || personal[skill.Name] {
+			continue
+		}
+		for _, need := range skill.Requires {
+			switch {
+			case personal[need]:
+			case !offered[need]:
+				warnings = append(warnings, fmt.Sprintf("skill %q needs %q, which no skill source offers", skill.Name, need))
+			case disabled[need]:
+				warnings = append(warnings, fmt.Sprintf("skill %q needs %q, which is turned off", skill.Name, need))
+			}
+		}
+	}
+	return warnings
 }
 
 // List returns every skill TauShell offers for the harness, with the user's

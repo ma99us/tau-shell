@@ -127,6 +127,10 @@ An unlinked preset can set its own `group:` (use an empty list in `groups:` to
 set its section order) and presets can supply a short `description:`.
 Entries with neither a group nor a stage go in **Other**. A `metadata` value
 TauShell cannot read gives no stage; it never rejects the skill.
+A skill can list the skills it calls in `metadata.requires-skills` (a comma
+list or a YAML list). When an enabled skill needs one that is turned off or
+that no source offers, the library status (Home) warns, naming both; a
+personal copy counts as available. TauShell never turns a skill on by itself.
 Unknown top-level keys and references to unknown skills produce source
 warnings; invalid group definitions invalidate the source. Older TauShell
 versions reject these new keys, so update TauShell before applying a cookbook

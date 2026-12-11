@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -91,10 +92,12 @@ type Skill struct {
 	Description string
 	// Stage is the optional metadata.sdlc-stage; it names the skill's menu
 	// group when no manifest group assigns one.
-	Stage  string
-	Source string
-	root   fs.FS
-	dir    string
+	Stage string
+	// Requires lists metadata.requires-skills: skills this one calls.
+	Requires []string
+	Source   string
+	root     fs.FS
+	dir      string
 }
 
 // Loaded is the content of one source: its skills and presets.
@@ -206,16 +209,37 @@ type frontmatter struct {
 	Metadata    yaml.Node `yaml:"metadata"`
 }
 
-// stage reads metadata.sdlc-stage. Metadata is optional and free-form, so a
-// shape TauShell does not understand yields no stage instead of an error.
-func (meta frontmatter) stage() string {
+// suiteMetadata reads metadata.sdlc-stage and metadata.requires-skills.
+// Metadata is optional and free-form, so a shape TauShell does not understand
+// yields no stage or requirement instead of an error.
+func (meta frontmatter) suiteMetadata() (stage string, requires []string) {
 	var fields struct {
-		Stage string `yaml:"sdlc-stage"`
+		Stage    yaml.Node `yaml:"sdlc-stage"`
+		Requires yaml.Node `yaml:"requires-skills"`
 	}
 	if meta.Metadata.Kind != yaml.MappingNode || meta.Metadata.Decode(&fields) != nil {
-		return ""
+		return "", nil
 	}
-	return strings.TrimSpace(fields.Stage)
+	if fields.Stage.Kind == yaml.ScalarNode {
+		stage = strings.TrimSpace(fields.Stage.Value)
+	}
+	var items []string
+	switch fields.Requires.Kind {
+	case yaml.ScalarNode:
+		items = strings.Split(fields.Requires.Value, ",")
+	case yaml.SequenceNode:
+		for _, item := range fields.Requires.Content {
+			if item.Kind == yaml.ScalarNode {
+				items = append(items, item.Value)
+			}
+		}
+	}
+	for _, item := range items {
+		if name := strings.TrimSpace(item); namePattern.MatchString(name) && !slices.Contains(requires, name) {
+			requires = append(requires, name)
+		}
+	}
+	return stage, requires
 }
 
 func readSkill(root fs.FS, folder string) (Skill, error) {
@@ -244,7 +268,8 @@ func readSkill(root fs.FS, folder string) (Skill, error) {
 	if strings.TrimSpace(meta.Description) == "" {
 		return Skill{}, errors.New("missing description")
 	}
-	return Skill{Name: meta.Name, Description: strings.TrimSpace(meta.Description), Stage: meta.stage(), root: root, dir: path.Join("skills", folder)}, nil
+	stage, requires := meta.suiteMetadata()
+	return Skill{Name: meta.Name, Description: strings.TrimSpace(meta.Description), Stage: stage, Requires: requires, root: root, dir: path.Join("skills", folder)}, nil
 }
 
 // DirFS opens a disk folder as a source root.

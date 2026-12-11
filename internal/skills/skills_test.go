@@ -120,6 +120,53 @@ func TestMergeGroupsFallsBackToStageInManifestOrder(t *testing.T) {
 	}
 }
 
+func TestRequirementWarningsNameTurnedOffAndMissingSkills(t *testing.T) {
+	fsys := skillFS(map[string]string{
+		"skills/caller/SKILL.md": "---\nname: caller\ndescription: c\nmetadata:\n  requires-skills: helper, absent, bad/name, helper\n---\n",
+		"skills/lister/SKILL.md": "---\nname: lister\ndescription: l\nmetadata:\n  requires-skills: [helper]\n---\n",
+		"skills/helper/SKILL.md": "---\nname: helper\ndescription: h\n---\n",
+	})
+	loaded := Load(fsys, SourceLocal, "local")
+	skills := Merge([]Loaded{loaded})
+	if got := skills[0].Requires; !slices.Equal(got, []string{"helper", "absent"}) {
+		t.Fatalf("caller requires = %v", got)
+	}
+	warnings := requirementWarnings(skills, map[string]bool{"helper": true}, nil)
+	want := []string{
+		`skill "caller" needs "helper", which is turned off`,
+		`skill "caller" needs "absent", which no skill source offers`,
+		`skill "lister" needs "helper", which is turned off`,
+	}
+	if !slices.Equal(warnings, want) {
+		t.Fatalf("warnings = %q", warnings)
+	}
+	if got := requirementWarnings(skills, map[string]bool{"helper": true, "caller": true}, map[string]bool{"absent": true}); !slices.Equal(got, want[2:]) {
+		t.Fatalf("a turned-off caller or a personal copy must not warn: %q", got)
+	}
+}
+
+func TestBundledSuiteHasNoRequirementWarnings(t *testing.T) {
+	library, err := NewLibrary(t.TempDir(), Config{Enabled: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, warning := range library.Status().Warnings {
+		if strings.Contains(warning, " needs ") {
+			t.Fatalf("bundled suite is missing a required skill: %s", warning)
+		}
+	}
+	if err := library.SetEnabled("github-pr-flow", false); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, warning := range library.Status().Warnings {
+		found = found || warning == `skill "pr-to-main" needs "github-pr-flow", which is turned off`
+	}
+	if !found {
+		t.Fatalf("turning off github-pr-flow must warn for pr-to-main: %q", library.Status().Warnings)
+	}
+}
+
 func TestBundledSkillsGroupByStage(t *testing.T) {
 	library, err := NewLibrary(t.TempDir(), Config{Enabled: true}, nil)
 	if err != nil {
