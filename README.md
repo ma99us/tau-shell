@@ -53,7 +53,9 @@ TauShell -> ConPTY -> wsl.exe -> AI harness inside a WSL2 distro (experimental)
   Queued prompts are saved locally and survive restarts; after a restart the queue stays paused until you press Send in the queue popup.
 - **Reusable skills from ai-cookbook.** Start with a bundled
   [ai-cookbook](https://github.com/mgerdov-igt/ai-cookbook) skill library,
-  fetch newer snapshots, and enable the skills you want from Home. Supported
+  fetch newer snapshots, and enable the skills you want from Home, grouped by
+  stage (Plan, Build, Verify, Ship, ...) with search, filters and a warning on
+  any skill that needs one that is turned off. Supported
   harnesses receive them on launch or resume without overwriting your personal
   skill folders; availability and live verification vary by adapter.
 - **Token, cost and price tracking.** See session totals beside the current

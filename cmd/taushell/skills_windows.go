@@ -89,6 +89,9 @@ type SkillRow struct {
 	Source      string   `json:"source"`
 	Enabled     bool     `json:"enabled"`
 	Personal    []string `json:"personal,omitempty"`
+	// Group is the Home panel section; empty means Other.
+	Group    string   `json:"group,omitempty"`
+	Requires []string `json:"requires,omitempty"`
 }
 
 // SkillsView is the Skills panel content.
@@ -118,7 +121,7 @@ func (application *App) skillsView(ctx context.Context) SkillsView {
 			if !seen {
 				position = len(view.Skills)
 				index[entry.Name] = position
-				view.Skills = append(view.Skills, SkillRow{Name: entry.Name, Description: entry.Description, Source: entry.Source, Enabled: entry.Enabled})
+				view.Skills = append(view.Skills, SkillRow{Name: entry.Name, Description: entry.Description, Source: entry.Source, Enabled: entry.Enabled, Group: entry.Group, Requires: entry.Requires})
 			}
 			if entry.Personal {
 				view.Skills[position].Personal = append(view.Skills[position].Personal, string(tool))

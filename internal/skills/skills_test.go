@@ -183,6 +183,37 @@ func TestBundledSkillsGroupByStage(t *testing.T) {
 	}
 }
 
+// The Home Skills panel groups by Entry.Group in list order, so the list must
+// follow the presets menu's group order with ungrouped skills last.
+func TestListFollowsMenuGroupOrder(t *testing.T) {
+	library, err := NewLibrary(t.TempDir(), Config{Enabled: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, order, _, _ := library.PromptMenu("copilot-cli", nil)
+	rank := map[string]int{}
+	for index, group := range order {
+		rank[group] = index
+	}
+	entries := library.List("copilot-cli")
+	last := -1
+	for _, entry := range entries {
+		position, ok := rank[entry.Group]
+		if !ok {
+			position = len(order)
+		}
+		if position < last {
+			t.Fatalf("%q in %q is out of group order %v", entry.Name, entry.Group, order)
+		}
+		last = position
+		if entry.Name == "pr-to-main" && (entry.Group != "Ship" || !slices.Contains(entry.Requires, "github-pr-flow")) {
+			t.Fatalf("pr-to-main = %+v", entry)
+		}
+	}
+	if len(entries) == 0 || entries[0].Group != order[0] {
+		t.Fatalf("entries start with %+v, order %v", entries, order)
+	}
+}
 func TestPromptMenuOnlyOffersSkillsAttachedToTheLaunch(t *testing.T) {
 	library, err := NewLibrary(t.TempDir(), Config{Enabled: true}, nil)
 	if err != nil {

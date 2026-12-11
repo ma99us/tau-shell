@@ -194,6 +194,11 @@ type Entry struct {
 	Enabled     bool   `json:"enabled"`
 	// Personal means the user's own copy is used instead of TauShell's.
 	Personal bool `json:"personal"`
+	// Group is the explicit manifest group, else the capitalized sdlc-stage;
+	// empty when the skill has neither.
+	Group string `json:"group,omitempty"`
+	// Requires lists metadata.requires-skills.
+	Requires []string `json:"requires,omitempty"`
 }
 
 // Status describes the library for the UI.
@@ -286,7 +291,8 @@ func requirementWarnings(skills []Skill, disabled, personal map[string]bool) []s
 }
 
 // List returns every skill TauShell offers for the harness, with the user's
-// own personal copies marked.
+// own personal copies marked. Entries follow the group order of the prompt
+// presets menu; ungrouped skills come last, each set in merge order.
 func (l *Library) List(harness string) []Entry {
 	sources := l.sources()
 	personal := PersonalNames(l.personal[harness])
@@ -294,13 +300,26 @@ func (l *Library) List(harness string) []Entry {
 	disabled := l.disabledSet()
 	l.mu.Unlock()
 	merged := Merge(sources)
+	order, assigned, _ := mergeGroups(sources, merged)
+	rank := make(map[string]int, len(order))
+	for index, group := range order {
+		rank[group] = index
+	}
+	groupRank := func(group string) int {
+		if position, ok := rank[group]; ok {
+			return position
+		}
+		return len(order)
+	}
 	entries := make([]Entry, 0, len(merged))
 	for _, skill := range merged {
 		entries = append(entries, Entry{
 			Name: skill.Name, Description: skill.Description, Source: skill.Source,
 			Enabled: !disabled[skill.Name], Personal: personal[skill.Name],
+			Group: assigned[skill.Name], Requires: append([]string(nil), skill.Requires...),
 		})
 	}
+	sort.SliceStable(entries, func(a, b int) bool { return groupRank(entries[a].Group) < groupRank(entries[b].Group) })
 	return entries
 }
 

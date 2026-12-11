@@ -20,6 +20,7 @@ import { UpdateDialog } from "./updateDialog";
 import { SessionNotes } from "./sessionNotesView";
 import { GroupControls, GroupHeader } from "./workspaceView";
 import { AppearancePane } from "./appearancePane";
+import { type SkillFilter, describeNeeds, groupSkills, readSkillFolds, skillFoldKey, skillsNeedingAttention, toggleSkillFold } from "./skillsPanelModel";
 import { HomePanel, HomePanelId, PanelFeedback, PanelFeedbackState } from "./homePanel";
 export function Home({ sessions, workspaces, groupControls, loaded, autoResumeAll, onAutoResumeAll, onAutoResume, status, busy, tools, skills, onNew, onRefresh, onHome, onLaunch, onDelete, onDuplicate, onError, panelFeedback = {}, onDismissPanelFeedback, onPanelFeedback, dragProps, dropClass, dragId }: {
   workspaces: Workspace[];
@@ -281,6 +282,9 @@ function SkillsPanel({ skills, unsupportedNote, feedback, onDismissFeedback }: {
   onDismissFeedback?: () => void;
 }) {
   const view = skills.view;
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<SkillFilter>("all");
+  const [folds, setFolds] = useState(() => readSkillFolds(localStorage));
   if (view && !view.status.enabled && !view.status.message) return null;
   const status = view?.status;
   const origin = status?.enabled ? (status.source === "cookbook" ? `ai-cookbook @${status.applied}` : `bundled @${status.applied || "snapshot"}`) : "";
@@ -294,14 +298,74 @@ function SkillsPanel({ skills, unsupportedNote, feedback, onDismissFeedback }: {
         {(skills.updating || skills.saving || !view) && <span className="spinner" role="status" aria-label={skills.saving ? "Saving skill preferences" : "Updating skills"} />}
         {status?.updateAvailable && <button className="secondary-button" disabled={skills.updating || skills.refreshing || skills.saving} title={`Download and use ai-cookbook commit ${status.latest}`} onClick={skills.onUpdate}>Update skills ({status.latest})</button>}
       </div>} feedback={feedback ?? localFeedback} onDismissFeedback={feedback ? onDismissFeedback : undefined}>
-    <div className="skill-list">
-      {view?.skills.map((skill) => <label className="skill-row" key={skill.name} title={skill.description}>
-        <input type="checkbox" checked={skill.enabled} disabled={skills.saving} onChange={(event) => skills.onToggle(skill.name, event.target.checked)} />
-        <strong>{skill.name}</strong>
-        <span className="skill-source">{skill.personal?.length ? `${skill.personal.map(toolLabel).join(", ")}: your copy is used` : skill.source}</span>
-      </label>)}
-    </div>
+    {view && view.skills.length > 0 && <SkillGroups view={view} skills={skills} query={query} filter={filter} folds={folds}
+      onQuery={setQuery} onFilter={setFilter} onFolds={(next) => {
+        setFolds(next);
+        try { localStorage.setItem(skillFoldKey, JSON.stringify(next)); }
+        catch (failure) { console.error("TauShell could not save skill group preferences.", failure); }
+      }} />}
   </HomePanel>;
+}
+
+function SkillGroups({ view, skills, query, filter, folds, onQuery, onFilter, onFolds }: {
+  view: SkillsView;
+  skills: SkillsActions;
+  query: string;
+  filter: SkillFilter;
+  folds: string[];
+  onQuery: (value: string) => void;
+  onFilter: (value: SkillFilter) => void;
+  onFolds: (value: string[]) => void;
+}) {
+  const groups = groupSkills(view.skills, query, filter, folds);
+  const enabled = view.skills.filter((skill) => skill.enabled).length;
+  const attention = skillsNeedingAttention(view.skills);
+  const allGroups = groupSkills(view.skills, "", "all", []).map((group) => group.name);
+  const narrowed = !!query.trim() || filter !== "all";
+  const options: { value: SkillFilter; text: string; title: string }[] = [
+    { value: "all", text: "All", title: "Show every skill" },
+    { value: "on", text: "On", title: "Show skills given to new sessions" },
+    { value: "off", text: "Off", title: "Show skills turned off" },
+  ];
+  if (attention || filter === "attention") options.push({ value: "attention", text: `Needs attention (${attention})`, title: "Show skills that need a skill which is off or missing" });
+  return <div className="skill-groups">
+    <div className="skill-toolbar">
+      <input type="search" className="skill-search" value={query} onChange={(event) => onQuery(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); onQuery(""); } }}
+        placeholder="Search skills" aria-label="Search skills" />
+      <div className="segmented compact" role="radiogroup" aria-label="Show skills">
+        {options.map((option) => <button key={option.value} type="button" role="radio" aria-checked={filter === option.value} title={option.title}
+          className={`segment${filter === option.value ? " active" : ""}`} onClick={() => onFilter(option.value)}>{option.text}</button>)}
+      </div>
+      <span className="skill-summary" role="status">{enabled} of {view.skills.length} on</span>
+      <button type="button" className="text-button" disabled={narrowed} onClick={() => onFolds(folds.length ? [] : allGroups)}>
+        {folds.length ? "Expand all" : "Collapse all"}
+      </button>
+    </div>
+    {!groups.length && <p className="muted skill-note">No skills match.</p>}
+    {groups.map((group) => <section key={group.name} className="skill-group" aria-label={group.name}>
+      <button type="button" className="skill-group-toggle" aria-expanded={!group.folded} disabled={narrowed}
+        onClick={() => onFolds(toggleSkillFold(folds, group.name))}>
+        <span aria-hidden="true">{group.folded ? "+" : "-"}</span>
+        <strong>{group.name}</strong>
+        <small>{group.enabled} of {group.total} on</small>
+      </button>
+      {!group.folded && <div className="skill-list">
+        {group.items.map(({ skill, needs }) => {
+          const note = skill.personal?.length ? `Your ${skill.personal.map(toolLabel).join(", ")} copy is used`
+            : skill.source !== view.status.source ? `From ${skill.source}` : "";
+          const needText = describeNeeds(needs);
+          return <label className={`skill-row${needs.length ? " skill-row-attention" : ""}`} key={skill.name}>
+            <input type="checkbox" checked={skill.enabled} disabled={skills.saving} onChange={(event) => skills.onToggle(skill.name, event.target.checked)} />
+            <strong title={skill.name}>{skill.name}</strong>
+            {skill.description && <span className="skill-description" title={skill.description}>{skill.description}</span>}
+            {note && <span className="skill-source">{note}</span>}
+            {needText && <span className="skill-needs">{needText}</span>}
+          </label>;
+        })}
+      </div>}
+    </section>)}
+  </div>;
 }
 
 type ToolActions = {

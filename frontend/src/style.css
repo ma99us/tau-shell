@@ -1262,9 +1262,78 @@ h3 {
   padding: 0;
 }
 
+.skill-groups {
+  display: grid;
+  gap: 6px;
+}
+
+.skill-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.skill-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-5);
+  background: var(--bg-inset);
+  color: var(--text-2);
+  font-size: var(--fs-12);
+}
+
+.skill-summary {
+  color: var(--text-10);
+  font-size: var(--fs-11);
+}
+
+.skill-group {
+  min-width: 0;
+}
+
+.skill-group-toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-5);
+  background: transparent;
+  color: var(--text-3);
+  text-align: left;
+  font-size: var(--fs-12);
+}
+
+.skill-group-toggle > span {
+  display: inline-block;
+  width: 1em;
+}
+
+.skill-group-toggle small {
+  margin-left: auto;
+  color: var(--text-10);
+  font-size: var(--fs-11);
+}
+
+.skill-group-toggle:not(:disabled):hover {
+  background: var(--bg-control-hover);
+}
+
+.skill-group-toggle:disabled {
+  cursor: default;
+}
+
+.skill-group .skill-list {
+  padding: 4px 0 4px 20px;
+}
+
 .skill-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 8px;
 }
 
@@ -1272,13 +1341,35 @@ h3 {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
+  align-content: start;
   column-gap: 8px;
+  row-gap: 2px;
   padding: 6px 10px;
   border-radius: var(--radius-6);
   background: var(--bg-card);
   color: var(--text-6);
   font-size: var(--fs-11);
   cursor: pointer;
+}
+
+.skill-row-attention {
+  box-shadow: inset 3px 0 0 var(--status-warn);
+}
+
+.skill-description {
+  grid-column: 2;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-6);
+  font-size: var(--fs-11);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.skill-needs {
+  grid-column: 2;
+  color: var(--status-warn);
+  font-size: var(--fs-10);
 }
 
 .skill-row strong {

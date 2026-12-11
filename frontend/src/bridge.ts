@@ -238,6 +238,9 @@ export type SkillRow = {
   source: string;
   enabled: boolean;
   personal?: string[];
+  // Home panel section from the manifest group or sdlc-stage; empty means Other.
+  group?: string;
+  requires?: string[];
 };
 
 export type SkillsStatus = {

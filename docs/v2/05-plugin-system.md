@@ -131,6 +131,18 @@ A skill can list the skills it calls in `metadata.requires-skills` (a comma
 list or a YAML list). When an enabled skill needs one that is turned off or
 that no source offers, the library status (Home) warns, naming both; a
 personal copy counts as available. TauShell never turns a skill on by itself.
+
+The Home Skills panel uses the same groups, in the same order, with **Other**
+last (`Library.List` returns each skill's group and `requires-skills`). Each
+skill shows its description, a note when a personal copy is used or it comes
+from a source other than the active one, and an amber edge with "Needs <skill>
+(turned off)" or "(not offered)" when the requirement check fails. The panel
+has a search over names, descriptions and group names, an All / On / Off /
+Needs attention filter (the last appears only when something needs
+attention), per-group "n of m on" counts, and collapsible groups whose folded
+state is kept in WebView storage (`taushell.skill-groups.v1`); a search or
+filter opens folded groups without changing that state. There is no per-group
+toggle: turning a whole stage off could break skills in other stages.
 Unknown top-level keys and references to unknown skills produce source
 warnings; invalid group definitions invalidate the source. Older TauShell
 versions reject these new keys, so update TauShell before applying a cookbook
