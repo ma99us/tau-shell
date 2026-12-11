@@ -45,6 +45,18 @@ foreach ($line in Get-Content $manifestPath) {
   if ($inSkills -and $line -match '^\s*-\s+([a-z0-9-]+)\s*$') { $names += $Matches[1] }
 }
 if (-not $names) { throw 'tau-shell.yaml lists no skills' }
+$noticePath = Join-Path $cookbookRoot 'THIRD-PARTY-NOTICES.md'
+$noticeRequired = $false
+foreach ($name in $names) {
+  $skillFile = Join-Path $cookbookRoot "skills\$name\SKILL.md"
+  if ((Get-Content -LiteralPath $skillFile -Raw).Contains('THIRD-PARTY-NOTICES.md')) {
+    $noticeRequired = $true
+    break
+  }
+}
+if ($noticeRequired -and -not (Test-Path -LiteralPath $noticePath)) {
+  throw 'A bundled skill links to THIRD-PARTY-NOTICES.md, but the cookbook copy is missing.'
+}
 $commit = (git -C $cookbookRoot rev-parse HEAD).Trim()
 $dirty = [bool](git -C $cookbookRoot status --porcelain)
 $stageParent = [IO.Path]::GetTempPath()
@@ -56,10 +68,40 @@ $stage = Join-Path $stageParent (".tau-bundled-stage-" + [guid]::NewGuid())
 New-Item -ItemType Directory $stage, "$stage\skills" | Out-Null
 try {
   Copy-Item $manifestPath $stage
+  if (Test-Path -LiteralPath $noticePath) {
+    Copy-Item -LiteralPath $noticePath -Destination $stage
+  }
   foreach ($name in $names) {
     $source = Join-Path $cookbookRoot "skills\$name"
     if (-not (Test-Path (Join-Path $source 'SKILL.md'))) { throw "Skill $name has no SKILL.md" }
     Copy-Item -Recurse $source "$stage\skills\$name"
+  }
+  # Resolve copied Markdown links against the source tree. Keep relative links
+  # whose targets are bundled; pin other existing targets to this exact commit.
+  foreach ($file in Get-ChildItem -Recurse -File $stage -Filter '*.md') {
+    $relative = $file.FullName.Substring($stage.Length + 1)
+    $sourceFile = Join-Path $cookbookRoot $relative
+    if (-not (Test-Path -LiteralPath $sourceFile)) { throw "No cookbook source for bundled Markdown file: $relative" }
+    $text = Get-Content -LiteralPath $file.FullName -Raw
+    $text = [regex]::Replace($text, '(?i)\]\((?!https?://|#)([^)#\s]+\.md)(#[^)]*)?\)', {
+      param($match)
+      $linkPath = [Uri]::UnescapeDataString($match.Groups[1].Value).Replace('/', '\')
+      $sourceTarget = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $sourceFile) $linkPath))
+      $sourceRoot = [IO.Path]::GetFullPath($cookbookRoot).TrimEnd('\') + '\'
+      if (-not $sourceTarget.StartsWith($sourceRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Markdown link escapes the cookbook: $relative -> $linkPath"
+      }
+      if (-not (Test-Path -LiteralPath $sourceTarget)) {
+        throw "Broken Markdown link in $relative`: $linkPath"
+      }
+      $targetRelative = $sourceTarget.Substring($sourceRoot.Length)
+      $fragment = $match.Groups[2].Value
+      $stagedTarget = Join-Path $stage $targetRelative
+      if (Test-Path -LiteralPath $stagedTarget) { return $match.Value }
+      $urlPath = ($targetRelative.Replace('\', '/') -split '/' | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
+      "](https://github.com/mgerdov-igt/ai-cookbook/blob/$commit/$urlPath$fragment)"
+    })
+    [IO.File]::WriteAllText($file.FullName, $text, $utf8)
   }
   # Local interpreter caches are never part of a skill, even when a checkout has them.
   Get-ChildItem -Recurse -Force -Directory "$stage\skills" -Filter '__pycache__' | Remove-Item -Recurse -Force
