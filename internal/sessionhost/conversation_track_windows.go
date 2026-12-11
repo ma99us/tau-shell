@@ -11,9 +11,10 @@ import (
 
 const conversationPollInterval = 5 * time.Second
 
-// trackConversations notices a conversation the harness started on its own
-// (/clear, /new) and records it as the session's current one, so a plain
-// Resume continues the latest conversation and History lists it. It polls
+// trackConversations notices a conversation the harness switched to on its own
+// (/clear, /new, or /resume of another one) and records it as the session's
+// current one, so a plain Resume continues the latest conversation, History
+// lists it, and the model and activity readers follow it. It polls
 // while the process runs and once more after it exits. Ambiguous or claimed
 // candidates are never adopted.
 func (manager *Manager) trackConversations(current *managedSession, finder harness.LatestSessionFinder, home string, launchedAt time.Time, launchToken string) {
@@ -25,6 +26,8 @@ func (manager *Manager) trackConversations(current *managedSession, finder harne
 	config := current.config
 	ctx := context.Background()
 	lastProblem := ""
+	// Conversations this launch has recorded; the harness may switch back to one.
+	seen := map[string]bool{}
 	attempt := func() {
 		if current.switching.Load() {
 			return
@@ -38,7 +41,12 @@ func (manager *Manager) trackConversations(current *managedSession, finder harne
 		if err != nil {
 			return
 		}
-		found, err := finder.LatestSessionIn(home, config.WorkingDir, launchedAt, taken)
+		// The current conversation must compete: excluding it made the one the
+		// session just left look newest, so the ID flipped between the two.
+		delete(taken, runtime.HarnessSessionID)
+		seen[runtime.HarnessSessionID] = true
+		scope := harness.ConversationScope{Taken: taken, Seen: seen, Current: runtime.HarnessSessionID}
+		found, err := finder.LatestSessionIn(home, config.WorkingDir, launchedAt, scope)
 		if err != nil {
 			if lastProblem != err.Error() {
 				diagnostics.Warn("latest harness conversation is ambiguous", err, "session_id", config.ID, "tool", config.Tool)
@@ -58,7 +66,8 @@ func (manager *Manager) trackConversations(current *managedSession, finder harne
 			}
 			return
 		}
-		diagnostics.Info("harness started a new conversation", "session_id", config.ID, "tool", config.Tool, "harness_session_id", found)
+		seen[found] = true
+		diagnostics.Info("harness switched conversation", "session_id", config.ID, "tool", config.Tool, "harness_session_id", found)
 		manager.ingestSession(ctx, config.ID, true)
 		manager.publish(Event{Kind: EventState, SessionID: config.ID, Session: current.snapshot()})
 	}

@@ -35,14 +35,13 @@ func TestLatestClaudeSessionFindsNewConversationAfterClear(t *testing.T) {
 	writeAged(t, filepath.Join(folder, "old.jsonl"), "{}\n", launched.Add(-time.Hour))
 	writeAged(t, filepath.Join(folder, "cleared.jsonl"), "{}\n", launched.Add(30*time.Minute))
 	writeAged(t, filepath.Join(root, "other-folder", "foreign.jsonl"), "{}\n", launched.Add(40*time.Minute))
-	taken := map[string]bool{"current": true}
-
-	got, err := latestClaudeSessionIn(root, dir, launched, taken)
+	got, err := latestClaudeSessionIn(root, dir, launched, ConversationScope{Current: "current", Seen: map[string]bool{"current": true}})
 	if err != nil || got != "cleared" {
 		t.Fatalf("got %q, %v; want cleared", got, err)
 	}
-	if got, err := latestClaudeSessionIn(root, dir, launched, map[string]bool{"current": true, "cleared": true}); err != nil || got != "" {
-		t.Fatalf("nothing new should give empty, got %q, %v", got, err)
+	after := ConversationScope{Current: "cleared", Seen: map[string]bool{"current": true, "cleared": true}}
+	if got, err := latestClaudeSessionIn(root, dir, launched, after); err != nil || got != "cleared" {
+		t.Fatalf("after adopting it the newest stays current, got %q, %v", got, err)
 	}
 }
 
@@ -53,7 +52,7 @@ func TestLatestClaudeSessionReportsCompetingCandidates(t *testing.T) {
 	launched := time.Now().Add(-time.Hour)
 	writeAged(t, filepath.Join(folder, "a.jsonl"), "{}\n", launched.Add(10*time.Minute))
 	writeAged(t, filepath.Join(folder, "b.jsonl"), "{}\n", launched.Add(10*time.Minute+time.Second))
-	if _, err := latestClaudeSessionIn(root, dir, launched, nil); err != ErrAmbiguousSession {
+	if _, err := latestClaudeSessionIn(root, dir, launched, ConversationScope{}); err != ErrAmbiguousSession {
 		t.Fatalf("err = %v, want ErrAmbiguousSession", err)
 	}
 }
@@ -70,8 +69,59 @@ func TestLatestCopilotSessionMatchesFolderAndSkipsTaken(t *testing.T) {
 	writeAged(t, filepath.Join(root, "mine", "workspace.yaml"), "id: mine\ncwd: C:\\work\\app\n", fresh)
 	writeAged(t, filepath.Join(root, "mine", "events.jsonl"), "{}\n", fresh)
 
-	got, err := latestCopilotSessionIn(root, dir, launched, map[string]bool{"mine": true})
+	got, err := latestCopilotSessionIn(root, dir, launched, ConversationScope{Taken: map[string]bool{"mine": true}})
 	if err != nil || got != "new-id" {
 		t.Fatalf("got %q, %v; want new-id", got, err)
+	}
+}
+
+func writeCopilotConversation(t *testing.T, root, id, dir string, modified time.Time) {
+	t.Helper()
+	writeAged(t, filepath.Join(root, id, "workspace.yaml"), "id: "+id+"\ncwd: "+dir+"\n", modified)
+	writeAged(t, filepath.Join(root, id, "events.jsonl"), "{}\n", modified)
+}
+
+// Seen live: after /resume switched a session from its short-lived launch
+// conversation to an older one, the ID flipped between the two every poll,
+// because the current one was excluded and the one just left looked newest.
+func TestLatestCopilotSessionStaysOnTheConversationInUse(t *testing.T) {
+	root := t.TempDir()
+	dir := `C:\work\app`
+	launched := time.Now().Add(-time.Hour)
+	writeCopilotConversation(t, root, "launch", dir, launched.Add(16*time.Second))
+	writeCopilotConversation(t, root, "resumed", dir, launched.Add(30*time.Minute))
+
+	scope := ConversationScope{Current: "launch", Seen: map[string]bool{"launch": true}}
+	if got, err := latestCopilotSessionIn(root, dir, launched, scope); err != nil || got != "resumed" {
+		t.Fatalf("switch: got %q, %v; want resumed", got, err)
+	}
+	scope = ConversationScope{Current: "resumed", Seen: map[string]bool{"launch": true, "resumed": true}}
+	for poll := 0; poll < 3; poll++ {
+		if got, err := latestCopilotSessionIn(root, dir, launched, scope); err != nil || got != "resumed" {
+			t.Fatalf("poll %d: got %q, %v; want resumed", poll, got, err)
+		}
+	}
+	// Switching back to the launch conversation makes it the newest again.
+	writeCopilotConversation(t, root, "launch", dir, launched.Add(40*time.Minute))
+	if got, err := latestCopilotSessionIn(root, dir, launched, scope); err != nil || got != "launch" {
+		t.Fatalf("switch back: got %q, %v; want launch", got, err)
+	}
+}
+
+func TestLatestSessionTieRules(t *testing.T) {
+	now := time.Now()
+	tied := []latestCandidate{{"old", now}, {"new", now.Add(time.Second)}}
+	if got, err := newestUnique(tied, ConversationScope{Current: "old", Seen: map[string]bool{"old": true}}); err != nil || got != "new" {
+		t.Fatalf("a new conversation tied with the current one: got %q, %v; want new", got, err)
+	}
+	if got, err := newestUnique(tied, ConversationScope{Current: "new", Seen: map[string]bool{"old": true, "new": true}}); err != nil || got != "new" {
+		t.Fatalf("after adopting it: got %q, %v; want new", got, err)
+	}
+	if got, err := newestUnique(tied, ConversationScope{Current: "old", Seen: map[string]bool{"old": true, "new": true}}); err != nil || got != "old" {
+		t.Fatalf("a tie between known conversations keeps the current one: got %q, %v", got, err)
+	}
+	three := append(tied, latestCandidate{"third", now.Add(2 * time.Second)})
+	if _, err := newestUnique(three, ConversationScope{Current: "old", Seen: map[string]bool{"old": true}}); err != ErrAmbiguousSession {
+		t.Fatalf("two unknown conversations tied: err = %v, want ErrAmbiguousSession", err)
 	}
 }

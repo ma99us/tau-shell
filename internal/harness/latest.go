@@ -16,22 +16,47 @@ import (
 // reliable signal does not implement it, so only conversations TauShell
 // starts are tracked for that harness.
 type LatestSessionFinder interface {
-	// LatestSessionIn returns the newest conversation in workingDir that was
-	// written at or after since and is not in taken. It returns "" when there
-	// is none and ErrAmbiguousSession when several recent candidates compete.
-	LatestSessionIn(home, workingDir string, since time.Time, taken map[string]bool) (string, error)
+	// LatestSessionIn returns the conversation in workingDir that the session
+	// is now in, among those written at or after since. Returning
+	// scope.Current means nothing changed. It returns "" when there is no
+	// answer and ErrAmbiguousSession when several recent candidates compete.
+	LatestSessionIn(home, workingDir string, since time.Time, scope ConversationScope) (string, error)
+}
+
+// ConversationScope says which conversations a finder may return.
+type ConversationScope struct {
+	// Taken are recorded by other TauShell sessions and are never returned.
+	Taken map[string]bool
+	// Seen are the conversations this launch has recorded so far.
+	Seen map[string]bool
+	// Current is the conversation the session records now.
+	Current string
+}
+
+func (scope ConversationScope) known(id string) bool {
+	return id == scope.Current || scope.Seen[id]
 }
 
 // latestTie is how close two candidates' last writes may be before neither
 // can be attributed to this session (two harness instances in one folder).
 const latestTie = 5 * time.Second
 
-func (adapter cliAdapter) LatestSessionIn(home, workingDir string, since time.Time, taken map[string]bool) (string, error) {
+func (adapter cliAdapter) LatestSessionIn(home, workingDir string, since time.Time, scope ConversationScope) (string, error) {
 	if adapter.DiscoversSessionID() {
 		if home != "" {
 			return "", nil
 		}
-		return adapter.DiscoverSessionID(workingDir, since, taken)
+		// Discovery orders by creation, not by last write, so it can only
+		// notice a conversation this launch has not had yet. Offering earlier
+		// ones again would hand back the one the session just left.
+		excluded := map[string]bool{scope.Current: true}
+		for id := range scope.Taken {
+			excluded[id] = true
+		}
+		for id := range scope.Seen {
+			excluded[id] = true
+		}
+		return adapter.DiscoverSessionID(workingDir, since, excluded)
 	}
 	switch adapter.manifest.ResumeCheck {
 	case "claude-transcript":
@@ -39,13 +64,13 @@ func (adapter cliAdapter) LatestSessionIn(home, workingDir string, since time.Ti
 		if root == "" {
 			return "", nil
 		}
-		return latestClaudeSessionIn(filepath.Join(root, "projects"), workingDir, since, taken)
+		return latestClaudeSessionIn(filepath.Join(root, "projects"), workingDir, since, scope)
 	case "copilot-session-state":
 		resolved, err := SessionHome(home)
 		if err != nil {
 			return "", nil
 		}
-		return latestCopilotSessionIn(filepath.Join(resolved, ".copilot", "session-state"), workingDir, since, taken)
+		return latestCopilotSessionIn(filepath.Join(resolved, ".copilot", "session-state"), workingDir, since, scope)
 	}
 	return "", nil
 }
@@ -55,26 +80,44 @@ type latestCandidate struct {
 	modified time.Time
 }
 
-// newestUnique picks the most recently written candidate, or reports an
-// ambiguity when the runner-up was written within latestTie of it.
-func newestUnique(candidates []latestCandidate) (string, error) {
-	var best, second *latestCandidate
+// newestUnique picks the most recently written candidate; the session's own
+// conversations compete too, so the one it is in stays current. Candidates
+// written within latestTie of the newest are a tie: a single conversation this
+// launch has not had yet wins it (a new one just started), else the current
+// one stays, else it is ambiguous (two harness instances in one folder).
+func newestUnique(candidates []latestCandidate, scope ConversationScope) (string, error) {
+	var best *latestCandidate
 	for index := range candidates {
-		candidate := &candidates[index]
-		switch {
-		case best == nil || candidate.modified.After(best.modified):
-			best, second = candidate, best
-		case second == nil || candidate.modified.After(second.modified):
-			second = candidate
+		if best == nil || candidates[index].modified.After(best.modified) {
+			best = &candidates[index]
 		}
 	}
 	if best == nil {
 		return "", nil
 	}
-	if second != nil && best.modified.Sub(second.modified) < latestTie {
-		return "", ErrAmbiguousSession
+	var unseen []string
+	tied, currentTied := 0, false
+	for _, candidate := range candidates {
+		if best.modified.Sub(candidate.modified) >= latestTie {
+			continue
+		}
+		tied++
+		switch {
+		case candidate.id == scope.Current:
+			currentTied = true
+		case !scope.known(candidate.id):
+			unseen = append(unseen, candidate.id)
+		}
 	}
-	return best.id, nil
+	switch {
+	case tied == 1:
+		return best.id, nil
+	case len(unseen) == 1:
+		return unseen[0], nil
+	case len(unseen) == 0 && currentTied:
+		return scope.Current, nil
+	}
+	return "", ErrAmbiguousSession
 }
 
 var claudeNonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
@@ -85,7 +128,7 @@ func claudeProjectFolder(workingDir string) string {
 	return claudeNonAlnum.ReplaceAllString(workingDir, "-")
 }
 
-func latestClaudeSessionIn(projectsRoot, workingDir string, since time.Time, taken map[string]bool) (string, error) {
+func latestClaudeSessionIn(projectsRoot, workingDir string, since time.Time, scope ConversationScope) (string, error) {
 	if workingDir == "" {
 		return "", nil
 	}
@@ -100,7 +143,7 @@ func latestClaudeSessionIn(projectsRoot, workingDir string, since time.Time, tak
 			continue
 		}
 		id := strings.TrimSuffix(name, ".jsonl")
-		if taken[id] {
+		if scope.Taken[id] && !scope.known(id) {
 			continue
 		}
 		info, err := entry.Info()
@@ -109,10 +152,10 @@ func latestClaudeSessionIn(projectsRoot, workingDir string, since time.Time, tak
 		}
 		candidates = append(candidates, latestCandidate{id, info.ModTime()})
 	}
-	return newestUnique(candidates)
+	return newestUnique(candidates, scope)
 }
 
-func latestCopilotSessionIn(root, workingDir string, since time.Time, taken map[string]bool) (string, error) {
+func latestCopilotSessionIn(root, workingDir string, since time.Time, scope ConversationScope) (string, error) {
 	if workingDir == "" {
 		return "", nil
 	}
@@ -123,7 +166,7 @@ func latestCopilotSessionIn(root, workingDir string, since time.Time, taken map[
 	var candidates []latestCandidate
 	for _, entry := range entries {
 		id := entry.Name()
-		if !entry.IsDir() || taken[id] {
+		if !entry.IsDir() || (scope.Taken[id] && !scope.known(id)) {
 			continue
 		}
 		info, err := os.Stat(filepath.Join(root, id, "events.jsonl"))
@@ -142,5 +185,5 @@ func latestCopilotSessionIn(root, workingDir string, since time.Time, taken map[
 		}
 		candidates = append(candidates, latestCandidate{id, info.ModTime()})
 	}
-	return newestUnique(candidates)
+	return newestUnique(candidates, scope)
 }

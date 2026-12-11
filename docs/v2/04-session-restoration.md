@@ -74,18 +74,31 @@ old ID, was removed.
 
 ### Conversations the harness starts itself
 
-While a session runs (and once after it exits) the host looks for a newer
-conversation of the same folder in the harness's own files and records it as the
-saved ID, so History lists it and a plain Resume continues the latest one
-(`internal/sessionhost/conversation_track_windows.go`, `internal/harness/latest.go`).
+While a session runs (and once after it exits) the host looks for the
+conversation of the same folder the harness is now writing to, in the harness's
+own files, and records it as the saved ID, so History lists it, a plain Resume
+continues the latest one, and the top bar's model and the busy/idle state follow
+it (`internal/sessionhost/conversation_track_windows.go`,
+`internal/harness/latest.go`). This covers `/clear`, `/new` and an in-harness
+`/resume` of another conversation.
 Detection covers Claude Code (`~/.claude/projects/<folder>/*.jsonl`), Copilot CLI
 (`~/.copilot/session-state/*/` matched by `cwd`), Codex and OpenCode (Windows
-home only); GSD has no reliable signal and is button-only. The ID is changed
+home only); GSD has no reliable signal and is button-only. Claude Code and
+Copilot CLI pick the most recently written conversation, and the current one
+competes too, so it stays while it is in use and switching back to an earlier
+one is followed. Codex and OpenCode discovery orders by creation, so it adopts
+only a conversation this launch has not had yet. The ID is changed
 only by a compare-and-set against the launch token and the expected current ID,
 so a conversation chosen in History or a newer launch is never overwritten, and
-tracking pauses while the session is being closed to switch. Two candidates
-within 5 seconds of each other, or one already owned by another session, are not
-adopted. A conversation with no usage yet may not appear in History.
+tracking pauses while the session is being closed to switch. A conversation
+already owned by another session is never adopted. Candidates written within 5
+seconds of the newest are a tie: one this launch has not had yet wins it, else
+the current one stays, else nothing is adopted. A conversation with no usage yet
+may not appear in History.
+Fixed 2026-12-10: the current conversation used to be excluded from the search,
+so after an in-harness `/resume` the conversation just left looked newest and the
+saved ID flipped between the two every 5 seconds; the model and busy/idle state
+flipped with it.
 Live check (2026-11-25, disposable folders, Windows): Claude Code `/clear` and
 Copilot CLI `/new` were adopted and both conversations listed; Resume on a
 running session switched back. Copilot CLI `/clear` keeps the same conversation
