@@ -34,7 +34,7 @@ code-03 follows code changes; docs-02 follows a docs audit. They share the same 
 
 ## Install
 
-Copy the whole `repository-governance` folder to your AI tool's personal skills folder, as described in the [skills guide](https://github.com/mgerdov-igt/ai-cookbook/blob/a05a80eba0819fd680e27e37e9370217e8d7f835/skills/README.md#install-for-personal-use). Keep `references/` with `SKILL.md`.
+Copy the whole `repository-governance` folder to your AI tool's personal skills folder, as described in the [skills guide](../README.md#install-for-personal-use). Keep `references/` with `SKILL.md`.
 
 ## Example requests
 
