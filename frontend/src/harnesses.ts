@@ -4,7 +4,7 @@ export type HarnessId = string;
 
 export type HarnessCue = {
   state: "working" | "idle" | "input";
-  source: "title" | "last-rows" | "last-text-rows";
+  source: "title" | "last-rows" | "last-text-rows" | "footer";
   rows?: number;
   pattern: string;
   ignoreCase?: boolean;

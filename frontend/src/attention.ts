@@ -132,6 +132,65 @@ function lastTextRows(terminal: Terminal, count: number): string[] {
   return rows;
 }
 
+function normalizeFooter(text: string): string {
+  return text.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\b(?:control|ctrl)\s*[+-]\s*c\b/gi, "ctrl+c").replace(/\s+/g, " ").trim();
+}
+
+// Keep real wrapped lines together, but never combine unrelated transcript rows.
+// In ruled input layouts, omit the draft and everything above its top rule except
+// the immediately preceding status line (Claude places its spinner there).
+function footerRows(terminal: Terminal, count: number): string[] {
+  const buffer = terminal.buffer.active;
+  const end = buffer.baseY + terminal.rows;
+  const start = Math.max(buffer.baseY, end - Math.min(count, 24));
+  const lines: { text: string; last: number; complete: boolean }[] = [];
+  for (let y = start; y < end; y++) {
+    const line = buffer.getLine(y);
+    if (!line) continue;
+    const text = line.translateToString(false);
+    const previous = lines[lines.length - 1];
+    if (line.isWrapped && previous?.last === y - 1) {
+      previous.text += text;
+      previous.last = y;
+    } else {
+      // The first visible fragment may start in a draft or transcript above the bound.
+      lines.push({ text, last: y, complete: !line.isWrapped });
+    }
+  }
+  const divider = (text: string) => /^\s*[\u2500\u2501\u2550-]{8,}\s*$/.test(text);
+  let bottom = -1;
+  let top = -1;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (!divider(lines[index].text)) continue;
+    if (bottom < 0) bottom = index;
+    else { top = index; break; }
+  }
+  if (bottom >= 0) {
+    const input = top >= 0 && inputMarker.test(lines[top + 1]?.text ?? "");
+    if (input) {
+      const status = top > 0 ? [lines[top - 1]] : [];
+      return [...status, ...lines.slice(bottom + 1)].filter((line) => line.complete)
+        .map((line) => normalizeFooter(line.text)).filter(Boolean);
+    }
+    // A tall draft can hide its top rule beyond our bounded read.
+    return lines.slice(bottom + 1).filter((line) => line.complete)
+      .map((line) => normalizeFooter(line.text)).filter(Boolean);
+  }
+  const candidates: typeof lines = [];
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index];
+    if (!line.text.trim()) {
+      if (candidates.length) break;
+      continue;
+    }
+    if (!line.complete || inputMarker.test(line.text)) break;
+    candidates.unshift(line);
+  }
+  return candidates
+    .map((line) => normalizeFooter(line.text)).filter(Boolean);
+}
+
 const sentenceEnd = /[.!?:;]$/;
 
 // Text typed in the harness input, or "" when the input is empty. Both harnesses
@@ -309,12 +368,13 @@ export function freshLogState(id: string, now: number): string | undefined {
   return log && now - log.at <= logActivityTtlMs ? log.state : undefined;
 }
 
-// The harness's own log is the most generic busy/idle source, so it beats screen
-// text for working/idle; a visible prompt on screen (input) still wins because the
-// log does not record it. Without a fresh log answer the screen cue is used.
+// A visible prompt wins because logs do not record it. Otherwise either source's
+// working cue vetoes idle: Copilot Fusion can defer turn events until commit.
+// An idle log must not enable queued sends while the footer still says Working.
 export function combineSignal(screen: HarnessSignal, log: string | undefined): HarnessSignal {
   if (screen === "input") return screen;
-  if (log === "working" || log === "idle") return log;
+  if (screen === "working" || log === "working") return "working";
+  if (log === "idle") return log;
   return screen;
 }
 
@@ -332,8 +392,9 @@ export function reportedState(signal: HarnessSignal, activity: Activity): Report
 
 // Cues come from the harness manifest: ordered rules, first match wins. Sources:
 // the terminal title, the last N screen rows (never the whole screen), or the last
-// N non-empty rows within the bottom six.
+// N non-empty rows within the bottom six, or normalized bounded footer lines.
 export function readHarnessSignal(tool: string, terminal: Terminal | undefined, title: string): HarnessSignal {
+  const footers = new Map<number, string[]>();
   for (const cue of findHarness(tool)?.cues ?? []) {
     const pattern = cuePattern(cue);
     if (!pattern) continue;
@@ -341,6 +402,11 @@ export function readHarnessSignal(tool: string, terminal: Terminal | undefined, 
     if (cue.source === "title") candidates = [title];
     else if (!terminal) continue;
     else if (cue.source === "last-rows") candidates = lastRows(terminal, cue.rows ?? 1);
+    else if (cue.source === "footer") {
+      const count = cue.rows ?? 1;
+      candidates = footers.get(count) ?? footerRows(terminal, count);
+      footers.set(count, candidates);
+    }
     else candidates = lastTextRows(terminal, cue.rows ?? 1);
     if (candidates.some((candidate) => pattern.test(candidate))) return cue.state;
   }

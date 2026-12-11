@@ -7,30 +7,31 @@
     "cues": [
       {
         "state": "input",
-        "source": "last-rows",
-        "rows": 2,
-        "pattern": "\\benter to select\\b.*\\besc to cancel\\b",
-        "ignoreCase": true
-      },
-      {
-        "state": "input",
-        "source": "last-rows",
-        "rows": 2,
-        "pattern": "\\benter accept\\b.*\\besc cancel\\b",
+        "source": "footer",
+        "rows": 8,
+        "pattern": "\\benter\\s+(?:to\\s+)?(?:select|accept|confirm|submit)\\b.*\\besc(?:ape)?\\s+(?:to\\s+)?(?:cancel|decline|back)\\b|\\besc(?:ape)?\\s+(?:to\\s+)?(?:cancel|decline|back)\\b.*\\benter\\s+(?:to\\s+)?(?:select|accept|confirm|submit)\\b",
         "ignoreCase": true
       },
       {
         "state": "working",
-        "source": "last-rows",
-        "rows": 2,
-        "pattern": "\\bWorking\\b.*\\besc\\b",
+        "source": "footer",
+        "rows": 8,
+        "pattern": "\\b(?:esc(?:ape)?(?:\\s+esc(?:ape)?)?|ctrl\\+c)\\s+(?:to\\s+)?(?:interrupt|stop)\\b|\\b(?:working|thinking)\\b.*\\besc(?:ape)?\\s+(?:to\\s+)?cancel\\b",
+        "ignoreCase": true
+      },
+      {
+        "state": "working",
+        "source": "footer",
+        "rows": 8,
+        "pattern": "\\b[1-9][0-9]*\\s+(?:background\\s+)?(?:agents?|tasks?)\\s+(?:are\\s+)?(?:running|working|active)\\b|\\b(?:background\\s+)?(?:agents?|tasks?):\\s*[1-9][0-9]*\\s+(?:running|working|active)\\b|\\b(?:running|working|active)\\s+[1-9][0-9]*\\s+(?:background\\s+)?(?:agents?|tasks?)\\b",
         "ignoreCase": true
       },
       {
         "state": "idle",
-        "source": "last-rows",
-        "rows": 2,
-        "pattern": "\\? help"
+        "source": "footer",
+        "rows": 8,
+        "pattern": "\\?\\s+(?:for\\s+)?(?:help|shortcuts)\\b",
+        "ignoreCase": true
       }
     ],
     "activity": "copilot-events",
@@ -41,7 +42,7 @@
     },
     "builtin": true,
     "path": "builtin/copilot-cli.yaml",
-    "hash": "ebd2505a3bc811f15fd4ded34dfa14dd84a63c1ef4b553c6dbdfc1eb2143ac0f"
+    "hash": "135a6238be3904dae470002a483eb882e3ea2383a61a3c4f680d5f64831747f3"
   },
   {
     "id": "claude-code",
@@ -51,9 +52,23 @@
     "cues": [
       {
         "state": "input",
-        "source": "last-text-rows",
-        "rows": 2,
-        "pattern": "\\bEnter to (?:confirm|select)\\b.*\\bEsc to cancel\\b|\\bEsc to cancel\\b.*\\bTab to amend\\b|\\bctrl\\+g to edit\\b.*/plan to preview",
+        "source": "footer",
+        "rows": 8,
+        "pattern": "\\benter\\s+(?:to\\s+)?(?:confirm|select|accept|submit)\\b.*\\besc(?:ape)?\\s+(?:to\\s+)?(?:cancel|decline|back)\\b|\\besc(?:ape)?\\s+(?:to\\s+)?(?:cancel|decline|back)\\b.*\\b(?:tab\\s+(?:to\\s+)?amend|enter\\s+(?:to\\s+)?(?:confirm|select|accept|submit))\\b|\\bctrl\\+g to edit\\b.*/plan to preview",
+        "ignoreCase": true
+      },
+      {
+        "state": "working",
+        "source": "footer",
+        "rows": 8,
+        "pattern": "\\b(?:esc(?:ape)?(?:\\s+esc(?:ape)?)?|ctrl\\+c)\\s+(?:to\\s+)?(?:interrupt|stop)\\b",
+        "ignoreCase": true
+      },
+      {
+        "state": "working",
+        "source": "footer",
+        "rows": 8,
+        "pattern": "\\b[1-9][0-9]*\\s+(?:background\\s+)?(?:agents?|tasks?)\\s+(?:are\\s+)?(?:running|working|active)\\b|\\b(?:background\\s+)?(?:agents?|tasks?):\\s*[1-9][0-9]*\\s+(?:running|working|active)\\b|\\b(?:running|working|active)\\s+[1-9][0-9]*\\s+(?:background\\s+)?(?:agents?|tasks?)\\b",
         "ignoreCase": true
       },
       {
@@ -74,7 +89,7 @@
     },
     "builtin": true,
     "path": "builtin/claude-code.yaml",
-    "hash": "fb68476496e9c79fd6c1c7544b5f787cbc6c23dbfb3d26f7d62658807776cba9"
+    "hash": "3c212d2b59db5c0100f3a3fa6c0514d2fbff82af0d820aa49dc4efddb1de1033"
   },
   {
     "id": "codex",

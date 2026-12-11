@@ -103,6 +103,17 @@ brand:
 | `title` | the terminal title |
 | `last-rows` (with `rows: N`) | the last N screen rows, including empty ones |
 | `last-text-rows` (with `rows: N`) | the last N non-empty rows within the bottom 6 |
+| `footer` (with `rows: N`, 1-24) | normalized logical lines in the last N visible physical rows; rejoins xterm soft wraps and excludes ruled input drafts |
+
+`footer` keeps the status line immediately above a ruled input and rows below
+its bottom rule. When the top rule is outside the bound, only rows below the
+bottom rule are eligible. Without rules it reads the bottom contiguous text
+block, skipping trailing blanks and stopping at a blank separator or input
+marker. Patterns still match one logical line at a time. Unicode whitespace
+and invisible joiners are normalized, as are `Ctrl + C`, `Ctrl-C` and
+`Control+C` to `ctrl+c`. Prefer semantic interrupt/select controls over a
+particular spinner verb, mode name, approval setting or timer. Put input cues
+first, working cues next, and idle cues last.
 
 Patterns use the common subset of Go RE2 and JavaScript: no inline flags,
 named groups, lookaround or `\A \z \Z \x{...} [[:class:]] \Q \E`. Write

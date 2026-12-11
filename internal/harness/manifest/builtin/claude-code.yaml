@@ -51,10 +51,20 @@ widgets:
 # prompts show "Enter to select ... Esc to cancel" and "ctrl+g to edit ... /plan to preview".
 cues:
   - state: input
-    source: last-text-rows
-    rows: 2
+    source: footer
+    rows: 8
     ignore_case: true
-    pattern: '\bEnter to (?:confirm|select)\b.*\bEsc to cancel\b|\bEsc to cancel\b.*\bTab to amend\b|\bctrl\+g to edit\b.*/plan to preview'
+    pattern: '\benter\s+(?:to\s+)?(?:confirm|select|accept|submit)\b.*\besc(?:ape)?\s+(?:to\s+)?(?:cancel|decline|back)\b|\besc(?:ape)?\s+(?:to\s+)?(?:cancel|decline|back)\b.*\b(?:tab\s+(?:to\s+)?amend|enter\s+(?:to\s+)?(?:confirm|select|accept|submit))\b|\bctrl\+g to edit\b.*/plan to preview'
+  - state: working
+    source: footer
+    rows: 8
+    ignore_case: true
+    pattern: '\b(?:esc(?:ape)?(?:\s+esc(?:ape)?)?|ctrl\+c)\s+(?:to\s+)?(?:interrupt|stop)\b'
+  - state: working
+    source: footer
+    rows: 8
+    ignore_case: true
+    pattern: '\b[1-9][0-9]*\s+(?:background\s+)?(?:agents?|tasks?)\s+(?:are\s+)?(?:running|working|active)\b|\b(?:background\s+)?(?:agents?|tasks?):\s*[1-9][0-9]*\s+(?:running|working|active)\b|\b(?:running|working|active)\s+[1-9][0-9]*\s+(?:background\s+)?(?:agents?|tasks?)\b'
   - state: working
     source: title
     pattern: '^[\u2800-\u28FF\u25D0-\u25D3]'

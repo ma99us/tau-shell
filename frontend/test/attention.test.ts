@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Terminal } from "@xterm/xterm";
-import { answerPlan, attentionEdge, composeInjection, controlSendPlan, copilotPermission, hasCueSignal, highlightedIsYes, nextActivity, planSend, promptKind, readDraft, readHarnessSignal, readQueueDraft, reportedState, staleWorkingMs, workingWindowMs } from "../src/attention.ts";
+import { answerPlan, attentionEdge, combineSignal, composeInjection, controlSendPlan, copilotPermission, hasCueSignal, highlightedIsYes, nextActivity, planSend, promptKind, readDraft, readHarnessSignal, readQueueDraft, reportedState, staleWorkingMs, workingWindowMs } from "../src/attention.ts";
 import { hasActivityReader, setHarnesses, type HarnessInfo } from "../src/harnesses.ts";
 
 // The same JSON the host serves; a Go test keeps it equal to the built-in manifests.
@@ -76,10 +76,13 @@ test("promptKind separates permission prompts from questions on verified harness
 });
 
 // Minimal xterm buffer: only what the signal reader touches.
-function fakeTerminal(rows: string[]): Terminal {
+function fakeTerminal(rows: string[], wrapped = new Set<number>(), baseY = 0): Terminal {
   return {
     rows: rows.length,
-    buffer: { active: { baseY: 0, getLine: (index: number) => rows[index] === undefined ? undefined : { translateToString: () => rows[index] } } },
+    buffer: { active: { baseY, getLine: (index: number) => {
+      const y = index - baseY;
+      return rows[y] === undefined ? undefined : { translateToString: () => rows[y], isWrapped: wrapped.has(y) };
+    } } },
   } as unknown as Terminal;
 }
 
@@ -138,13 +141,109 @@ test("without the ruled layout the single-row reader still applies", () => {
 const idle = { working: false, input: false, unseen: false };
 const busy = { working: true, input: false, unseen: false };
 
-test("Copilot cues come from the last two rows only", () => {
+test("Copilot cues stay within the footer, not earlier output across a blank boundary", () => {
   assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["Working (3s) esc to cancel", "", "x"]), ""), undefined);
   assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["", "Working (3s) esc to cancel", "x"]), ""), "working");
   assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["", "x", "? help"]), ""), "idle");
   assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["", "navigate · enter to select · esc to cancel", "? help"]), ""), "input");
   // The ask_user form uses a different footer than the selection prompt.
   assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["", "↑/↓ select · enter accept · tab next · ctrl+d decline · esc cancel", ""]), ""), "input");
+});
+
+test("work controls survive mode, approval, status verb and whitespace changes", () => {
+  const statuses = [
+    "Autopilot · Allow All · Working · 286 B esc esc interrupt",
+    "Interactive · Manual Approval · Thinking (2m) · ESC to interrupt",
+    "Plan · Suggest · Reasoning · control + c to stop",
+    "Fleet · Executing tools · CTRL-C interrupt · shift+tab cycle mode",
+    "Compacting · Escape to stop · 3 agents",
+    "Thinking\u00a0·\u00a0Ctrl\u200b+\u200bC\u00a0to\u00a0interrupt",
+  ];
+  for (const tool of ["copilot-cli", "claude-code"]) {
+    for (const status of statuses) {
+      assert.equal(readHarnessSignal(tool, fakeTerminal([status, "shift+tab to cycle mode", ""]), "\u2733 Claude Code"), "working", `${tool}: ${status}`);
+    }
+  }
+  // The legacy Copilot footer used cancel rather than interrupt.
+  assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["Working (3s) esc to cancel"]), ""), "working");
+});
+
+test("wrapped footer controls are reassembled without mixing separate rows", () => {
+  for (const tool of ["copilot-cli", "claude-code"]) {
+    for (const [parts, wrap] of [
+      [["Working · ctrl+", "c to interrupt", ""], 1],
+      [["Working · ctrl+c to ", "interrupt", ""], 1],
+      [["Enter to ", "select · Escape to cancel", ""], 1],
+    ] as const) {
+      const state = parts[0].startsWith("Enter") ? "input" : "working";
+      assert.equal(readHarnessSignal(tool, fakeTerminal([...parts], new Set([wrap]), 150), ""), state);
+    }
+    assert.equal(readHarnessSignal(tool, fakeTerminal(["Use ctrl+c to", "interrupt is a word in this output"]), ""), undefined);
+    assert.equal(readHarnessSignal(tool, fakeTerminal(["ctrl+c to interrupt"], new Set([0])), ""), undefined);
+  }
+});
+
+test("permission controls precede work and idle titles despite mode suffixes or reordered hints", () => {
+  for (const tool of ["copilot-cli", "claude-code"]) {
+    for (const footer of [
+      "Plan · enter confirm · escape cancel · shift+tab cycle mode",
+      "esc to cancel · Enter to select · Auto accept",
+      "enter to accept · esc decline · tab next",
+      "Esc back · Enter to submit · Shift+Tab previous",
+    ]) {
+      const terminal = fakeTerminal(["2 background agents running · ctrl+c interrupt", footer]);
+      assert.equal(readHarnessSignal(tool, terminal, "\u25D1 Claude Code"), "input", `${tool}: ${footer}`);
+      assert.equal(controlSendPlan(readHarnessSignal(tool, terminal, ""), true, "").allowed, false);
+      assert.deepEqual(answerPlan(tool, terminal, "", "yes").keys, [], "broader detection must not broaden remote permission approval");
+    }
+  }
+});
+
+test("explicit active background work vetoes idle but completed tasks and mode labels do not", () => {
+  for (const tool of ["copilot-cli", "claude-code"]) {
+    for (const status of ["2 background agents running", "1 task active", "background agents: 12 working", "Running 3 background tasks"]) {
+      assert.equal(readHarnessSignal(tool, fakeTerminal([status, "? help"]), "\u2733 Claude Code"), "working", status);
+    }
+    for (const status of ["0 background agents running", "2 background agents completed", "12 tasks inactive", "Manual Approval · Plan", "Working directory: C:\\work", "ctrl+c to exit", "shift+tab cycle modes"]) {
+      assert.equal(readHarnessSignal(tool, fakeTerminal([status]), ""), undefined, `${tool}: ${status}`);
+    }
+  }
+  assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["Plan · Manual Approval · ? for shortcuts"]), ""), "idle");
+});
+
+test("ruled drafts, transcript and tall input are excluded from footer status", () => {
+  for (const tool of ["copilot-cli", "claude-code"]) {
+    const title = tool === "claude-code" ? "\u2733 Claude Code" : "";
+    const rows = [
+      "Working · ctrl+c interrupt",
+      "",
+      rule,
+      "\u276F explain ctrl+c interrupt and enter to select · esc to cancel",
+      "  2 background agents running",
+      rule,
+      "? help",
+    ];
+    assert.equal(readHarnessSignal(tool, fakeTerminal(rows), title), "idle");
+    assert.equal(readHarnessSignal(tool, fakeTerminal(copilotScreen(["\u276F example", ...Array<string>(16).fill("ctrl+c interrupt")])), title), tool === "claude-code" ? "idle" : undefined);
+    const busyFooter = [rule, "\u276F", rule, "Interactive · Thinking · ctrl+c interrupt", "shift+tab cycle mode", ""];
+    assert.equal(readHarnessSignal(tool, fakeTerminal(busyFooter), title), "working");
+    const claudeSpinner = ["Synthesizing · esc to interrupt", rule, "\u276F", rule, "accept edits on · shift+tab cycle mode"];
+    assert.equal(readHarnessSignal(tool, fakeTerminal(claudeSpinner), title), "working");
+  }
+});
+
+test("footer scanning is bounded to visible rows even with large scrollback", () => {
+  const reads: number[] = [];
+  const baseY = 100_000;
+  const terminal = fakeTerminal([...Array<string>(30).fill(""), "Working · ctrl+c interrupt", ...Array<string>(9).fill("")], new Set(), baseY);
+  const getLine = terminal.buffer.active.getLine;
+  terminal.buffer.active.getLine = (index: number) => {
+    reads.push(index);
+    return getLine(index);
+  };
+  assert.equal(readHarnessSignal("copilot-cli", terminal, ""), undefined);
+  assert.equal(reads.length, 8, "one bounded footer read is reused across manifest rules");
+  assert.ok(reads.every((index) => index >= baseY + terminal.rows - 8 && index < baseY + terminal.rows));
 });
 
 test("Claude cues come from the title, with the confirm footer meaning input", () => {
@@ -157,6 +256,33 @@ test("Claude cues come from the title, with the confirm footer meaning input", (
   assert.equal(readHarnessSignal("claude-code", fakeTerminal(["Enter to select · ↑/↓ to navigate · Esc to cancel", "", ""]), "\u2733 Claude Code"), "input");
   assert.equal(readHarnessSignal("claude-code", fakeTerminal(["ctrl+g to edit in Notepad · ~\\.claude\\plans\\x.md  ⎿  /plan to preview"]), "\u2733 Claude Code"), "input");
   assert.equal(readHarnessSignal("unknown-tool", plain, "\u2810"), undefined);
+});
+
+test("Copilot Fusion Working footer keeps activity busy when log events lag", () => {
+  const footer = "Working · 3m 47s ctrl+c interrupt";
+  const screen = readHarnessSignal("copilot-cli", fakeTerminal(["", footer]), "");
+  assert.equal(screen, "working");
+  assert.equal(readHarnessSignal("copilot-cli", fakeTerminal([footer, "", "? help"]), ""), "idle");
+  assert.equal(readHarnessSignal("copilot-cli", fakeTerminal(["", "Working directory: C:\\work"]), ""), undefined);
+  for (const log of ["idle", "", undefined]) {
+    const signal = combineSignal(screen, log);
+    const activity = nextActivity(idle, signal, undefined, 100_000, true, true, true);
+    assert.equal(activity.working, true);
+    assert.equal(reportedState(signal, activity).state, "working");
+    assert.equal(controlSendPlan(signal, true, "").allowed, false);
+    assert.equal(attentionEdge(busy, activity, 10_000), undefined);
+  }
+});
+
+test("signal conflicts prefer permission prompts then work, and allow a real idle transition", () => {
+  assert.equal(combineSignal("working", "idle"), "working");
+  assert.equal(combineSignal("idle", "working"), "working");
+  assert.equal(combineSignal("input", "working"), "input");
+  assert.equal(combineSignal("input", "idle"), "input");
+  assert.equal(combineSignal("idle", "idle"), "idle");
+  assert.equal(combineSignal(undefined, "idle"), "idle");
+  assert.equal(combineSignal("idle", undefined), "idle");
+  assert.equal(combineSignal(undefined, ""), undefined);
 });
 
 test("harness cue wins over output timing", () => {

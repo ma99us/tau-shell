@@ -43,7 +43,7 @@ var (
 	placeholder    = regexp.MustCompile(`\{[^}]*\}`)
 	inlineFlagsRE  = regexp.MustCompile(`\(\?[a-zA-Z-]+[:)]|\(\?P`)
 	cueStates      = names("input", "working", "idle")
-	cueSources     = names("title", "last-rows", "last-text-rows")
+	cueSources     = names("title", "last-rows", "last-text-rows", "footer")
 	brandMarks     = names("claude", "copilot", "monogram")
 	versionPattern = regexp.MustCompile(`^\d+(\.\d+){0,2}$`)
 )
@@ -303,7 +303,7 @@ func validateCue(cue Cue) error {
 		return fmt.Errorf("state must be input, working or idle (got %q)", cue.State)
 	}
 	if !cueSources[cue.Source] {
-		return fmt.Errorf("source must be title, last-rows or last-text-rows (got %q)", cue.Source)
+		return fmt.Errorf("source must be title, last-rows, last-text-rows or footer (got %q)", cue.Source)
 	}
 	switch {
 	case cue.Source == "title" && cue.Rows != 0:

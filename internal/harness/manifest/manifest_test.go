@@ -59,6 +59,7 @@ func TestDecodeRejectsInvalidUserManifests(t *testing.T) {
 		"bad cue regex":       {validUser + "cues:\n  - {state: idle, source: title, pattern: '(?i)x'}\n", "inline flags"},
 		"lookbehind":          {validUser + "cues:\n  - {state: idle, source: title, pattern: '(?<=a)b'}\n", "pattern"},
 		"cue rows":            {validUser + "cues:\n  - {state: idle, source: last-rows, pattern: x}\n", "rows"},
+		"footer bound":        {validUser + "cues:\n  - {state: working, source: footer, rows: 25, pattern: x}\n", "rows"},
 		"discover no reader":  {replace("id: tau", "id: discover"), "session.discovery"},
 		"id before launch":    {replace("id: tau", "id: discover\n  discovery: codex-rollout"), "{id}"},
 		"two documents":       {validUser + "---\nid: other\n", "exactly one"},
@@ -75,6 +76,9 @@ func TestDecodeRejectsInvalidUserManifests(t *testing.T) {
 	}
 	if _, err := Decode([]byte(validUser+"skills:\n  directory_option: --add-dir\n"), false); err != nil {
 		t.Fatalf("valid skill route rejected: %v", err)
+	}
+	if _, err := Decode([]byte(validUser+"cues:\n  - {state: working, source: footer, rows: 8, pattern: x}\n"), false); err != nil {
+		t.Fatalf("bounded footer cue rejected: %v", err)
 	}
 	withInstaller := func(lines string) []byte {
 		return []byte(strings.Replace(validUser, "  vendor_url: https://example.com/demo", "  vendor_url: https://example.com/demo\n"+lines, 1))

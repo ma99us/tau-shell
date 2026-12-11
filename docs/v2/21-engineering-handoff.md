@@ -114,9 +114,13 @@ Open gaps are tracked only in [`docs/wsl/06-backlog.md`](../wsl/06-backlog.md)
   quiet session that was not selected+focused glows amber ("unseen") until
   selected or typed in. Signals
   are harness-specific (`frontend/src/attention.ts`), never whole-screen
-  comparison: Copilot CLI = its "Working ... esc" status row / "? help" footer
-  (last two rows only; verified live) and, for "waiting for your answer", the
-  selection-prompt footer "enter to select ... esc to cancel" (verified live
+  comparison: Copilot CLI = its interrupt control ("esc esc interrupt",
+  "ctrl+c interrupt"; Fusion's ctrl+c form seen in a screenshot) / "? help"
+  footer, read from normalized bounded `footer` lines (at most the last 8
+  visible rows, drafts excluded; mode labels and active background-agent
+  counts tolerated by unit tests, not all verified live) and, for "waiting for
+  your answer", the selection-prompt footer "enter to select ... esc to
+  cancel" (verified live
   on Copilot CLI 1.0.103 with a permission prompt in a session started without
   `--yolo`; shown as an orange square, glowing until seen, cleared when the
   prompt is answered). Other Copilot pickers share that footer and are also
@@ -124,12 +128,13 @@ Open gaps are tracked only in [`docs/wsl/06-backlog.md`](../wsl/06-backlog.md)
   spinner = working, U+2733 = idle; verified live on 2.1.316 with a
     working login: idle `✳ Claude Code`, working animates U+25D0-25D3 as well as
     braille, and the title stays `✳` while a permission prompt is open, so it
-    cannot signal input). Its "needs input" cue is a footer in the last two
-    non-empty rows: "Enter to confirm ... Esc to cancel" (trust-folder),
+    cannot signal input). Its "needs input" cue uses the same bounded footer
+    reader: "Enter to confirm ... Esc to cancel" (trust-folder),
     "Esc to cancel · Tab to amend" (shell and file-edit permissions),
     "Enter to select ... Esc to cancel" (questions) and "/plan to preview"
     (plan approval); all captured live. Visible input cues take precedence,
-  followed by fresh activity-reader working/idle signals and then screen cues.
+  then a working signal from either the screen or a fresh activity reader
+  (Copilot Fusion defers log turn events), then idle.
   GSD and Codex have activity readers. Output timing is used only when a
   harness declares neither cues nor an activity reader, currently OpenCode;
   output within 400 ms of a keystroke is ignored as echo. "Quiet" is not

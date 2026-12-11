@@ -42,31 +42,29 @@ widgets:
   image_paste_input: "\x16"
   compact_text: "/compact"
   clear_text: "/clear"
-# Read from the last two screen rows only, never the whole screen. The
-# selection-prompt footer was observed on Copilot CLI 1.0.103 as
-# "navigate / enter to select / esc to cancel".
+# Read bounded, normalized footer lines, excluding ruled drafts. Match controls,
+# not mode names, spinner verbs, durations, model names or approval settings.
 cues:
   - state: input
-    source: last-rows
-    rows: 2
+    source: footer
+    rows: 8
     ignore_case: true
-    pattern: '\benter to select\b.*\besc to cancel\b'
-  - state: input
-    source: last-rows
-    rows: 2
-    ignore_case: true
-    # The ask_user form footer, observed on Copilot CLI 1.0.107: "up/down select / enter accept / tab next / ctrl+d decline / esc cancel".
-    pattern: '\benter accept\b.*\besc cancel\b'
+    pattern: '\benter\s+(?:to\s+)?(?:select|accept|confirm|submit)\b.*\besc(?:ape)?\s+(?:to\s+)?(?:cancel|decline|back)\b|\besc(?:ape)?\s+(?:to\s+)?(?:cancel|decline|back)\b.*\benter\s+(?:to\s+)?(?:select|accept|confirm|submit)\b'
   - state: working
-    source: last-rows
-    rows: 2
+    source: footer
+    rows: 8
     ignore_case: true
-    # Observed in autopilot: "Autopilot · Allow All · ◎ Working · 286 B esc esc interrupt".
-    pattern: '\bWorking\b.*\besc\b'
+    pattern: '\b(?:esc(?:ape)?(?:\s+esc(?:ape)?)?|ctrl\+c)\s+(?:to\s+)?(?:interrupt|stop)\b|\b(?:working|thinking)\b.*\besc(?:ape)?\s+(?:to\s+)?cancel\b'
+  - state: working
+    source: footer
+    rows: 8
+    ignore_case: true
+    pattern: '\b[1-9][0-9]*\s+(?:background\s+)?(?:agents?|tasks?)\s+(?:are\s+)?(?:running|working|active)\b|\b(?:background\s+)?(?:agents?|tasks?):\s*[1-9][0-9]*\s+(?:running|working|active)\b|\b(?:running|working|active)\s+[1-9][0-9]*\s+(?:background\s+)?(?:agents?|tasks?)\b'
   - state: idle
-    source: last-rows
-    rows: 2
-    pattern: '\? help'
+    source: footer
+    rows: 8
+    ignore_case: true
+    pattern: '\?\s+(?:for\s+)?(?:help|shortcuts)\b'
 model: copilot-events
 activity: copilot-events
 title: copilot-workspace

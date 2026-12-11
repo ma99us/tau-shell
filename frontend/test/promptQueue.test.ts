@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { clearQueue, enqueuePrompt, getQueue, graceMs, queueDecision, queuedTotal, resumeQueue, restoreQueues, runQueues, sendNextNow, setQueueForceSender, type QueueHooks, type QueueSession, type SessionQueue } from "../src/promptQueue.ts";
-import type { HarnessSignal } from "../src/attention.ts";
+import { combineSignal, type HarnessSignal } from "../src/attention.ts";
 import { setHarnesses, type HarnessInfo } from "../src/harnesses.ts";
 
 setHarnesses(JSON.parse(readFileSync(new URL("./fixtures/harnesses.json", import.meta.url), "utf8")) as HarnessInfo[]);
@@ -22,6 +22,13 @@ test("a stopped session or a harness without cues pauses the queue instead of se
   assert.equal(queueDecision(queue(), "claude-code", false, "idle", "", 0).action, "pause");
   assert.equal(queueDecision(queue(), "codex", true, "idle", "", 0).action, "pause");
   assert.equal(queueDecision(queue({ paused: "x" }), "claude-code", true, "idle", "", 0).action, "wait");
+});
+
+test("Copilot queue waits when the Working footer contradicts an idle log", () => {
+  const waiting = queue();
+  assert.equal(queueDecision(waiting, "copilot-cli", true, combineSignal("working", "idle"), "", 0).action, "wait");
+  assert.equal(queueDecision(waiting, "copilot-cli", true, combineSignal("input", "idle"), "", 0).action, "wait");
+  assert.equal(queueDecision(waiting, "copilot-cli", true, combineSignal("idle", "idle"), "", 0).action, "send");
 });
 
 test("after a send the next prompt waits for the previous turn to show as busy, or a grace period", () => {
