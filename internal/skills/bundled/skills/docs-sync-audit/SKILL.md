@@ -117,4 +117,4 @@ Only when the user asks:
 ## Related
 
 - [docs-governance](../docs-governance/SKILL.md): decides what to keep, merge, or archive once drift is known.
-- [Writing a portable skill](../../knowledge/WRITING-SKILLS.md)
+- [Writing a portable skill](https://github.com/mgerdov-igt/ai-cookbook/blob/a05a80eba0819fd680e27e37e9370217e8d7f835/knowledge/WRITING-SKILLS.md)
