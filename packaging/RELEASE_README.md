@@ -78,5 +78,8 @@ page.
   version stays in `_rollback\` (Home: **Roll back**). State is backed
   up to `~/.tau_shell\backups` first. If the folder is not
   writable, update by hand from the Releases page.
+- If a prerelease is refreshed without changing its version, Home will not offer
+  it as an update. Download the replacement files from the same release page and
+  verify them against its updated `SHA256SUMS.txt`.
 
 Full documentation: <https://github.com/ma99us/tau-shell>. License: MIT.

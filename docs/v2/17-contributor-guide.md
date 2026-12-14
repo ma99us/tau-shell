@@ -154,9 +154,10 @@ the OS, or one that fails before Go initialization, cannot write the log.
   existing stage without changing manifests. The version helper's isolated
   tests run with `node --test scripts\frontend-version.test.mjs`.
 - An explicitly authorized update of an existing release tag rebuilds that
-  version and overwrites its ZIP and checksum assets. The release page and
-  notes are preserved and the release remains a prerelease. Do not move an
-  existing release tag without the owner's approval.
+  version from the green default-branch commit and overwrites its desktop ZIP,
+  Android APK and checksum assets. The release page and notes are preserved
+  and the release remains a prerelease. Do not move an existing release tag
+  without the owner's approval.
 - Code signing is optional. When the repository secrets `AZURE_TENANT_ID`,
   `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_SIGNING_ENDPOINT`,
   `AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE` (Azure Trusted Signing)

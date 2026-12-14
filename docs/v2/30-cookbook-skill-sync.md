@@ -5,9 +5,9 @@ TauShell ships a bundled copy of the ai-cookbook skills
 time ([skill library](05-plugin-system.md#skill-library)). The sync copies the
 cookbook's `THIRD-PARTY-NOTICES.md` when present. It keeps Markdown links
 relative when their targets are also bundled; otherwise, links to existing
-cookbook files are pinned to the source commit. Run this playbook
-whenever the ai-cookbook changes its skills, their metadata, or
-`tau-shell.yaml`, and before a TauShell release.
+cookbook files are pinned to the source commit. Run this playbook whenever the
+ai-cookbook changes its skills, their metadata, or `tau-shell.yaml`, and before
+a TauShell release.
 
 Goal: the bundled copy matches a known cookbook commit, TauShell understands
 every structure the cookbook now uses, and nothing in TauShell still names a
@@ -46,7 +46,7 @@ folders. The last command shows front-matter changes.
 | Unreadable `metadata` | The skill gets no stage and lands in **Other**; it is never rejected. Report it to the cookbook. |
 | New `tau-shell.yaml` top-level key | TauShell warns and ignores it (`Manifest` in `internal/skills/skills.go` reads `version`, `skills`, `presets`, `groups`). Implement it only if TauShell should act on it. Older TauShell builds reject unknown keys, so ship TauShell before the cookbook relies on one. |
 | New preset field | `Preset` in `internal/presets/presets.go` reads `name`, `text`, `tools`, `submit`, `group`, `description`, `skill`. Add a field only with a use for it; update [YAML schema](18-yaml-schema.md). |
-| New `SKILL.md` metadata key | TauShell reads only `sdlc-stage`. `requires-skills` is listed by the cookbook but not used yet (see open items). |
+| New `SKILL.md` metadata key | TauShell reads `sdlc-stage` for grouping and `requires-skills` for warnings when an enabled skill's dependencies are unavailable or disabled. |
 | `groups:` map added or changed | An explicit group beats a stage; one group per skill per source. Re-check the menu. |
 | Preset `skill:` points to a renamed skill | The preset is hidden. Fix it in the cookbook, not here. |
 
@@ -130,6 +130,11 @@ user; TauShell does not detect identical personal copies.
 ## Sync log
 
 Add the newest entry first: date, cookbook commit, what changed, follow-ups.
+
+### 2026-12-11: cookbook a05a80e (24 skills)
+
+- The bundled `plan-only` skill requires both approval of the finished plan
+  and an explicit instruction to start. Its name and stage are unchanged.
 
 ### 2026-12-11: cookbook 4a53487 (24 skills)
 
