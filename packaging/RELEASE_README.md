@@ -61,8 +61,9 @@ page.
 4. Close TauShell when you are done. It asks for confirmation if sessions are
    running, stops them gracefully, then force-stops any that do not exit.
 5. Next time, use **Restore** on a session (or **Resume All**) to bring it back.
-   Tick **auto resume** on a session, or the global option next to Resume All,
-   to restore sessions automatically at startup.
+   Sessions active when TauShell closes or terminates unexpectedly resume at
+   next startup. Tick **auto resume**, or the global option next to Resume All,
+   to also restore sessions that were stopped before closing.
 
 ## Good to know
 

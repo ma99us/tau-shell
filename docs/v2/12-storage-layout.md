@@ -20,6 +20,15 @@ Configuration is human-edited YAML; mutable runtime/session state is stored sepa
 
 `state.db` table `prompt_queue` (session, position, text) keeps each session's queued prompts across restarts. Only the prompt text is saved, locally and never logged (it can hold anything typed into the queue; at most 200 prompts and 512 KB per session). After a restart the queue is restored paused: nothing is typed until the user presses Send (or Resume queue). Start fresh, resuming a different conversation, Clear queue and deleting the session remove the saved prompts.
 
+## Startup recovery
+
+Startup recovery uses one-shot `app_settings` entries: `closed_with_app` lists
+sessions active during graceful shutdown, and `resume_after_exit:<session-id>`
+records a running session recovered after unexpected termination. The latter
+is written atomically with marking the orphaned runtime failed, so subsequent
+list refreshes do not lose resume intent. Startup consumes both sets once;
+neither requires auto-resume preferences. See [session lifecycle](03-session-lifecycle.md).
+
 ## Harness log positions
 
 `state.db` table `log_reads` (reader and log path, byte offset, value found, the 32 bytes before the offset, update time) lets the current-model and Claude-title readers continue from where they stopped after a restart instead of reading a long harness log again. A saved position is used only when the log still holds the same bytes before it; otherwise the log is read again from its end. Positions are saved when the value changes or after each further MiB read, and rows unused for 90 days are removed when TauShell opens the database. It is a cache: losing it only costs one re-read.
@@ -77,8 +86,8 @@ Minimized windows reopen in their previous normal or maximized state. Native
 Windows placement restoration adjusts an off-screen window when monitors change.
 Missing or invalid placement falls back to the default window.
 
-The desktop opens Home by default; opted-in auto-resume settings may restore
-eligible sessions. Persisted tab IDs/order/selection remain presentation state
+The desktop opens Home by default and resumes eligible previously active sessions;
+auto-resume settings additionally opt stopped sessions in. Persisted tab IDs/order/selection remain presentation state
 separate from YAML and harness runtime metadata. See the
 [system architecture](01-system-architecture.md); the
 [V1 UI design](../v1/08-UI-Design.md) is historical context.

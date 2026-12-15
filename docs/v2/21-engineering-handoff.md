@@ -60,9 +60,11 @@ Open gaps are tracked only in [`docs/wsl/06-backlog.md`](../wsl/06-backlog.md)
   removed. The CLI keeps `list`, `start <id>`, `restore <id>` (both reject WSL
   sessions) and `ctl` (`list`, `wait`, `send`, `start`, `stop`, `read`; needs
   the opt-in `control.enabled` setting).
-- The desktop opens Home by default. Per-session `auto_resume` and global
-  `auto_resume_all` are opt-in and restore only stopped sessions with a saved
-  harness ID and no resume warning.
+- The desktop opens Home by default and resumes sessions active at the previous
+  app close or unexpected termination, regardless of auto-resume preferences.
+  Per-session `auto_resume` and global `auto_resume_all` additionally restore
+  stopped sessions. A saved ID and no resume warning are required; sessions
+  still running or starting elsewhere are excluded.
 - Terminal encoding, Unicode/emoji bytes, ANSI output and provider-preserving
   output remain requirements. TauShell must not rewrite harness output.
 - No general remote access or web dashboards. Local attention alerts are in

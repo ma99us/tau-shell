@@ -534,6 +534,53 @@ func TestManagerReconcilesRunningStateWithoutProcessID(t *testing.T) {
 	}
 }
 
+func TestManagerResumesInterruptedSessionsWithoutPreferences(t *testing.T) {
+	manager, factory, _ := newLifecycleTestManager(t, "closed", "stopped", "crashed", "other-window")
+	ctx := context.Background()
+	for _, id := range []string{"closed", "stopped"} {
+		if _, err := manager.Start(ctx, id, false, 80, 24); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := manager.Stop(ctx, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"crashed", "other-window"} {
+		if _, err := manager.store.BeginFresh(ctx, id, session.ClaudeCode); err != nil {
+			t.Fatal(err)
+		}
+		pid := 0
+		if id == "other-window" {
+			pid = os.Getpid()
+		}
+		if err := manager.store.MarkRunning(ctx, id, pid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if _, err := manager.List(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := manager.StopAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !factory.process("closed").isClosed() {
+		t.Fatal("shutdown left the managed process open")
+	}
+	ids, err := manager.TakeClosedWithApp(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"closed", "crashed"}) {
+		t.Fatalf("startup resume IDs = %v, want closed and crashed only", ids)
+	}
+	if ids, err := manager.TakeClosedWithApp(ctx); err != nil || len(ids) != 0 {
+		t.Fatalf("consumed startup resume IDs = %v, %v", ids, err)
+	}
+}
+
 func TestManagerReconcilesRunningStateWithExitedProcessID(t *testing.T) {
 	manager, _, _ := newLifecycleTestManager(t, "exited-process")
 	ctx := context.Background()

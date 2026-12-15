@@ -9,7 +9,7 @@ color: "#4f8cff"   # optional #rrggbb tab/sidebar tint
 link: https://github.com/o/r/pull/12   # optional http(s) Jira issue or PR link (max 500 chars)
 notes: "Review before Friday"   # optional free text (max 500 chars); URLs become links
 tags: ["review", "VTA-123"]   # optional, up to 8; no whitespace, so a URL is a valid tag
-auto_resume: true   # optional; resume this session when TauShell starts (Home tile checkbox)
+auto_resume: true   # optional; also resume previously stopped sessions at startup (Home tile checkbox)
 tool: claude-code
 working_dir: D:/Projects/App
 
@@ -59,6 +59,10 @@ hand-edited, and the edited definition is validated before saving. A newly
 created session is selected and started immediately. TauShell treats saved
 YAML as the user's explicit configuration and does not add a separate launch
 confirmation for configured arguments.
+
+Sessions active when TauShell closes or terminates unexpectedly are resumed at
+next startup regardless of `auto_resume`. The flag additionally opts previously
+stopped sessions in. A saved, usable harness conversation is still required.
 
 `runtime` is `powershell` (default, may be omitted) or `wsl`; `wsl.distro` is required
 for `wsl` (1 to 64 letters, digits, dots, dashes or underscores) and rejected

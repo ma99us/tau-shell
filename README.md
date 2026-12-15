@@ -31,8 +31,10 @@ TauShell -> ConPTY -> wsl.exe -> AI harness inside a WSL2 distro (experimental)
   installs or updates without your approval.
 - **Persistent sessions, restore and management.** Run different harnesses
   side by side. Switch between colored tabs and group sessions by project.
-  Stop and resume conversations where supported. Use Resume All or opt-in
-  auto resume for eligible sessions. Start fresh keeps your usage history.
+  Stop and resume conversations where supported. Sessions active when TauShell
+  closes or terminates are resumed at next startup, without needing Auto resume.
+  Auto resume also starts eligible sessions that were stopped. Start fresh
+  keeps your usage history.
 - **Phone control.** Check session state, read visible terminal text, send
   prompts and receive alerts on your Android phone. Answer supported
   permission prompts. Connect on your local network, scan a QR code and

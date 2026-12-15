@@ -1,4 +1,5 @@
 import { Component, DragEvent, ErrorInfo, KeyboardEvent, MouseEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { startupResumeTargets } from "./startupResume";
 import { createRoot } from "react-dom/client";
 import "@xterm/xterm/css/xterm.css";
 import { app, DialogRequest, InstallResult, Session, SessionEvent, ShutdownProgress, SkillsView, SystemStatus, ToolStatus, ToolUpdate, UpdateResult, WSLAction, WSLStatus } from "./bridge";
@@ -203,7 +204,7 @@ function App() {
     setPanelFeedback(panel, { tone: "error", message });
   };
 
-  // Once per app launch, resume the sessions flagged for it (or all, when the global flag is on).
+  // Restore interrupted sessions regardless of preferences, plus opted-in sessions.
   useEffect(() => {
     if (!loaded || autoResumeRan.current) return;
     autoResumeRan.current = true;
@@ -227,7 +228,7 @@ function App() {
       } catch (err) {
         showError("ui.auto-resume", err);
       }
-      const targets = sessions.filter((session) => (all || session.autoResume || restore.has(session.id)) && !session.runningHere && session.hasResumeId && !session.resumeNote);
+      const targets = startupResumeTargets(sessions, all, restore);
       if (updated) {
         const unresumed = (updated.sessions ?? []).length - targets.filter((session) => restore.has(session.id)).length;
         toasts.notify(APP_SCOPE, "info", `TauShell changed from ${updated.from} to ${updated.to}.${unresumed > 0 ? ` ${unresumed} session(s) could not be resumed automatically.` : ""}`);

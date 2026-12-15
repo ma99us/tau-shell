@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -772,7 +773,12 @@ func (store *Store) Finish(ctx context.Context, sessionID string, status Runtime
 }
 
 func (store *Store) FailIfCurrent(ctx context.Context, runtime Runtime, detail string) (bool, error) {
-	result, err := store.db.ExecContext(ctx, `
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin runtime recovery: %w", err)
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `
 		UPDATE session_runtime SET status = ?, process_id = 0, last_error = ?, updated_at = ?
 		WHERE session_id = ? AND status = ? AND process_id = ? AND updated_at = ?
 	`, StatusFailed, detail, time.Now().UTC().Format(time.RFC3339Nano),
@@ -784,7 +790,57 @@ func (store *Store) FailIfCurrent(ctx context.Context, runtime Runtime, detail s
 	if err != nil {
 		return false, fmt.Errorf("check reconciled state for %q: %w", runtime.SessionID, err)
 	}
+	if count == 1 && runtime.Status == StatusRunning {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`,
+			interruptedSessionPrefix+runtime.SessionID, runtime.SessionID); err != nil {
+			return false, fmt.Errorf("record interrupted session %q: %w", runtime.SessionID, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit runtime recovery: %w", err)
+	}
 	return count == 1, nil
+}
+
+const interruptedSessionPrefix = "resume_after_exit:"
+
+// TakeStartupResumeSessions consumes shutdown and crash markers independently of the
+// failed runtime status, which later session-list polls must keep truthful.
+func (store *Store) TakeStartupResumeSessions(ctx context.Context) ([]string, error) {
+	tx, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin interrupted-session recovery: %w", err)
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT key, value FROM app_settings WHERE key = 'closed_with_app' OR substr(key, 1, ?) = ? ORDER BY key`,
+		len(interruptedSessionPrefix), interruptedSessionPrefix)
+	if err != nil {
+		return nil, fmt.Errorf("read interrupted sessions: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("read interrupted session: %w", err)
+		}
+		if value != "" {
+			ids = append(ids, strings.Split(value, ",")...)
+		}
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, fmt.Errorf("list interrupted sessions: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM app_settings WHERE key = 'closed_with_app' OR substr(key, 1, ?) = ?`,
+		len(interruptedSessionPrefix), interruptedSessionPrefix); err != nil {
+		return nil, fmt.Errorf("consume interrupted sessions: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit interrupted-session recovery: %w", err)
+	}
+	return ids, nil
 }
 
 func newUUID() (string, error) {

@@ -10,12 +10,16 @@ TauShell stores editable session configuration separately from changing runtime 
 4. Invoke that harness adapter's explicit resume command for the persisted ID.
 5. Report launch and resume outcomes separately. Unsupported or failed resume must not be represented as a successful conversation restore.
 
-Restoration is explicit by default; opt-in per-session `auto_resume` and
-global `auto_resume_all` settings restore eligible sessions on startup. The
+Sessions active at app close or unexpected termination are automatically
+restored at next startup, even without per-session `auto_resume` or global
+`auto_resume_all`. Those preferences additionally restore eligible sessions
+that were deliberately stopped; see [startup recovery](03-session-lifecycle.md).
+The
 CLI exposes `taushell start <session-id>` and `taushell restore <session-id>`.
 The Bubble Tea TUI was removed; the local desktop GUI has Home/setup and
-embedded terminal tabs. It opens Home by default and auto-resumes only stopped
-sessions with a saved harness ID and no resume warning. Otherwise the user
+embedded terminal tabs. It opens Home by default and automatically restores only
+inactive sessions with a saved harness ID and no resume warning. Sessions still
+running or starting in another window are excluded. Otherwise the user
 chooses Start or Restore; Start fresh requires confirmation before replacing a
 saved ID. Live sessions continue running when their tab is not selected, and
 closing a live tab stops it only after confirmation. A running session always

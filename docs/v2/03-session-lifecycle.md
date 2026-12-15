@@ -43,14 +43,17 @@ visible and must not be reported as successful recovery.
 
 Restore starts a new PowerShell (or WSL) ConPTY process. It does not recreate the prior
 PowerShell process, its environment mutations, or its terminal buffer.
-Startup auto-resume is opt-in: TauShell restores sessions whose `auto_resume`
-flag is true, or all eligible sessions when the global `auto_resume_all`
-setting is enabled. Only stopped sessions with a saved ID and no resume warning
-are eligible; otherwise the app opens Home without launching sessions.
-Sessions that were running when TauShell closed are also recorded by `StopAll`
-(SQLite setting `closed_with_app`) and restored on the next launch under the
-same rules, even without an auto-resume flag; the record is read once and
-cleared. A real close and relaunch of this path is not verified.
+Sessions active when TauShell closes or terminates unexpectedly are resumed on
+the next startup, regardless of `auto_resume` or `auto_resume_all`. A normal
+shutdown records them in SQLite setting `closed_with_app`; recovery of an
+orphaned running record atomically marks it failed and records a
+`resume_after_exit:<session-id>` marker. Startup consumes both sets of markers
+once. Deliberately stopped sessions stay stopped unless their `auto_resume`
+flag or global `auto_resume_all` is enabled. Sessions must have a saved ID and
+no resume warning; sessions still running or starting in another app instance
+are not relaunched. Automated tests cover normal shutdown, orphaned runtime
+recovery, marker consumption and startup selection; a real close/kill and
+relaunch in the app window has not been verified.
 
 ## Creating and deleting sessions
 

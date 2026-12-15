@@ -459,17 +459,10 @@ const autoResumeAllSetting = "auto_resume_all"
 // closed, so the next launch can resume them even without an auto-resume flag.
 const closedWithAppSetting = "closed_with_app"
 
-// TakeClosedWithApp returns the sessions that were running at the last close
+// TakeClosedWithApp returns the sessions that were running at the last close or crash
 // and forgets them, so each close is acted on once.
 func (manager *Manager) TakeClosedWithApp(ctx context.Context) ([]string, error) {
-	value, err := manager.store.Setting(ctx, closedWithAppSetting)
-	if err != nil || value == "" {
-		return nil, err
-	}
-	if err := manager.store.SetSetting(ctx, closedWithAppSetting, ""); err != nil {
-		return nil, err
-	}
-	return strings.Split(value, ","), nil
+	return manager.store.TakeStartupResumeSessions(ctx)
 }
 
 // PlaceLast saves the display order with id after every other session. It reads

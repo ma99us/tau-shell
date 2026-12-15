@@ -173,7 +173,7 @@ export function Home({ sessions, workspaces, groupControls, loaded, autoResumeAl
         <div><h1>Pick up where you left off.</h1><p className="muted">Keep your PowerShell AI harness sessions organized, resumable, and close at hand.</p></div>
         <div className="hero-actions">
           {resumeProgress && <span className="muted">{resumeProgress}</span>}
-          <label className="check-option" title="Resume every stopped session that has a saved harness session when TauShell starts"><input type="checkbox" checked={autoResumeAll} onChange={(event) => onAutoResumeAll(event.target.checked)} />Auto-resume all on startup</label>
+          <label className="check-option" title="Also resume sessions that were stopped before TauShell closed; previously active sessions resume automatically"><input type="checkbox" checked={autoResumeAll} onChange={(event) => onAutoResumeAll(event.target.checked)} />Auto-resume all on startup</label>
           <button className="secondary-button" disabled={busy || resumable.length === 0} title={resumable.length ? `Resume ${resumable.length} stopped session(s) that have a saved harness session` : "No stopped sessions with a saved harness session"} onClick={() => void resumeAll()}>Resume All</button>
           <button className="primary-button"           onClick={onNew}>New session</button>
         </div>
@@ -211,7 +211,7 @@ export function Home({ sessions, workspaces, groupControls, loaded, autoResumeAl
               session.hasResumeId ? <><button className="tile-button" disabled={busy} title={session.resumeNote} onClick={() => setFreshSession(session)}>Start fresh</button>{!session.resumeNote && <button className="tile-button" disabled={busy} onClick={() => onLaunch(session, "restore")}>Resume</button>}</> :
                 <button className="tile-button" disabled={busy} onClick={() => onLaunch(session, "start")}>Start</button>}
             <button className="tile-button" disabled={busy} title="Copy this session definition and start the copy" onClick={() => onDuplicate(session)}>Clone</button>
-            <label className="check-option" title={autoResumeAll ? "All sessions auto-resume (global setting is on)" : "Resume this session when TauShell starts"}><input type="checkbox" checked={session.autoResume || autoResumeAll} disabled={autoResumeAll} onChange={(event) => onAutoResume(session, event.target.checked)} />Auto resume</label>
+            <label className="check-option" title={autoResumeAll ? "All sessions auto-resume (global setting is on)" : "Also resume this session if it was stopped before TauShell closed; previously active sessions resume automatically"}><input type="checkbox" checked={session.autoResume || autoResumeAll} disabled={autoResumeAll} onChange={(event) => onAutoResume(session, event.target.checked)} />Auto resume</label>
           </div>
         </article>)}</div>}</div>)}</>}
       <PanelFeedback feedback={panelFeedback.sessions} onDismiss={() => onDismissPanelFeedback?.("sessions")} />
